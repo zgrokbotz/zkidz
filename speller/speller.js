@@ -6,7 +6,7 @@
  *   openSpeller({ ECO, S, save, artUrl, chars, kit, sfxOn, onWin, onExit, lb });
  * Own save key: zkidz_speller_v1. Leaderboard mode: 'speller' (score). */
 import { V, INK, FONT, clamp, rand, pick, firstName, injectCss, loadSave, writeSave, makeSfx, creditStarfish, payHtml, chestHtml, showModal, hideModal, toast, confetti, topBar, charMap } from '../mini/mini.js?v=20261124-3';
-import { WORDS, MAX_LEVEL, levelConfig, poolIsSafe, fillerLetters, blockedIn } from './words.js?v=20261124-3';
+import { WORDS, MAX_LEVEL, levelConfig, poolIsSafe, fillerLetters, blockedIn, chooseWord } from './words.js?v=20261128-2';
 
 /* ================= ECONOMY — APPROVED by Zander (Zokenomics' Ocean Speller numbers) ================= */
 export const SP_ROUND_BASE     = 6;    // every finished 60s round
@@ -135,7 +135,7 @@ function toMenu(){
     <div class="zm-btns"><button class="zm-btn blue sp-lobby">◀ LOBBY</button><button class="zm-btn green big sp-play">PLAY ▶</button></div></div>`;
   M.querySelector('.sp-play').onclick=()=>{ H.sfx.unlock(); H.sfx.click(); startRound(); };
   M.querySelector('.sp-lobby').onclick=()=>{ H.sfx.click(); exitToLobby(); };
-  showChar(me.id && WORDS.some(w=>w.c===me.id) ? me.id : 'ollie', 'wave');
+  showChar(me.id || 'ollie', 'wave');
 }
 
 /* ================= round ================= */
@@ -146,9 +146,8 @@ function startRound(){
   $('.zm-bv').textContent=H.P.level; updateHud(); nextWord(); H.sfx.whoosh();
 }
 function pickWord(){
-  const tiers=H.cfg.tiers, t=pick(tiers); let pool=WORDS.filter(w=>w.t===t && !H.lastWords.includes(w.w));
-  if(!pool.length) pool=WORDS.filter(w=>!H.lastWords.includes(w.w));
-  const w=pick(pool); H.lastWords.push(w.w); if(H.lastWords.length>6) H.lastWords.shift(); return w;
+  const w=chooseWord(WORDS, { tiers:H.cfg.tiers, selChar:(H.opts.S&&H.opts.S.selChar)||'', lastWords:H.lastWords });
+  H.lastWords.push(w.w); if(H.lastWords.length>6) H.lastWords.shift(); return w;
 }
 function nextWord(){
   H.word=pickWord(); H.idx=0; H.idle=0; H.hintT=0;

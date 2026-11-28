@@ -9,7 +9,7 @@ for(const w of ['fuck','shit','ass','dick','poop','fart','bitch','sex','tit','cu
 // 2) every target word is clean on its own (so a clean round is always possible)
 for(const w of WORDS) ok(!blockedIn(w.w), 'word clean '+w.w);
 // 3) every word's character exists in the game's 3D roster
-const PLAYABLE=['ollie','dash','finn','bubbles','oscar','wade','pip','sunny','jelly','lulu','percy','nova','kelpie','giga'];
+const PLAYABLE=['ollie','pip','sunny','shelly','pinchy','dash','zippy','bubbles','coco','squirt','lulu','percy','sharkie','nova','oscar','wade','polly','hammy','bella','angie','tusk','mo','gus','nudi','echo','jelly','stella','finn','puff','hank','inky','milo','wally','kelpie','giga','harbor','tango','barrie','gulliver','iggy','flip','reef','sal','coral','momo','toro'];
 for(const w of WORDS) ok(PLAYABLE.includes(w.c), 'playable char for '+w.w);
 // 4) planted rude fillers are rejected in every reading order
 const mk=(s,xs)=>[...s].map((ch,i)=>({ch, x:xs?xs[i]:i*10, y:(i*37)%50}));
