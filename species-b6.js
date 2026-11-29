@@ -5,7 +5,7 @@
 // no skinned meshes, no per-frame allocations). Self-contained (helpers copied from species-b5.js, so b2..b5 do not change).
 // Parts contract: rig, body, head, hatAnchor, eyeAnchor, sh+-1 > arm+-1, foot+-1, tail.
 import * as THREE from 'three';
-import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261127-3';
+import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261128-3';
 
 const rnd = (f, u) => u > .84 ? f(.84) * Math.sqrt(Math.max(0, 1 - ((u - .84) / .16) ** 2)) : f(u);
 const TAU = Math.PI * 2, Zv = new THREE.Vector3(0, 0, 1);

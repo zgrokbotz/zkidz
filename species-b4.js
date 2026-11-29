@@ -5,7 +5,7 @@
 // no skinned meshes, no per-frame allocations). Self-contained (helpers copied from species-b3.js, so the live b2/b3
 // modules do not change). Parts contract: rig, body, head, hatAnchor, eyeAnchor, sh+-1 > arm+-1, foot+-1, tail.
 import * as THREE from './vendor/three.module.min.js?v=20261124-3';
-import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261127-3';
+import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261128-3';
 
 const TAU = Math.PI * 2, Zv = new THREE.Vector3(0, 0, 1);
 
@@ -274,13 +274,60 @@ const FEAT = {
     o.whiskHead = hl(mergeG(W), U, V, h, -.03); return o; },
   gus(G, V){ const U = V.U, h = G.hit(0, .69 * U), o = {};
     // big pouch beak: upper bill from the face, deep pouch hanging below, tip forward and down
-    const b = ell(.13, .17, .12, {}, 32, 24), p = b.attributes.position;
-    for(let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = (y / .17 + 1) / 2, fz = z / .12;   // t: 0 bottom .. 1 top
+    const morph = (x, y, z) => {
+      const t = (y / .17 + 1) / 2, fz = z / .12;   // t: 0 bottom .. 1 top
       const w = (.62 + .45 * t) * (1 - .3 * Math.max(0, fz) * (1 - t));                       // wide at the top, narrower toward the tip
-      p.setX(i, x * w); p.setZ(i, (z > 0 ? z * (1.0 + .9 * (1 - t)) : z * .5) + .03 * (1 - t)); p.setY(i, y - .03 * Math.max(0, fz) * (1 - t)); }
-    b.scale(1.05, 1.22, 1.15); b.computeVertexNormals(); o.beakHead = hl(b, U, V, h, .05);
-    // smile: front of the beak near the top (beak front at t=.75 is ~ z .12*(1+.9*.25)+.0075 = .155 from its centre)
-    o.smileAt = new THREE.Vector3(h.p.x, h.p.y - V.headY + .104 * U, h.p.z + (.05 + .182) * U);
+      let X = x * w * 1.05, Y = (y - .03 * Math.max(0, fz) * (1 - t)) * 1.22;
+      let Z = ((z > 0 ? z * (1.0 + .9 * (1 - t)) : z * .5) + .03 * (1 - t)) * 1.15;
+      // bury the root in the head (front silhouette unchanged; back was only just reaching the surface, so a sky gap showed)
+      if(Z < 0) Z = Math.min(Z * 2.4, -.14);
+      return [X, Y, Z];
+    };
+    const b = ell(.13, .17, .12, {}, 32, 24), p = b.attributes.position;
+    for(let i = 0; i < p.count; i++){ const [X, Y, Z] = morph(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, X, Y, Z); }
+    b.computeVertexNormals();
+    // pelican gape: full seam between upper bill and lower pouch, all the way around the bill and back to the head
+    // (placed on the visible beak, not the buried root, so the line stays on the bill)
+    const morphVis = (x, y, z) => {
+      const t = (y / .17 + 1) / 2, fz = z / .12;
+      const w = (.62 + .45 * t) * (1 - .3 * Math.max(0, fz) * (1 - t));
+      return [x * w * 1.05, (y - .03 * Math.max(0, fz) * (1 - t)) * 1.22,
+        ((z > 0 ? z * (1.0 + .9 * (1 - t)) : z * .5) + .03 * (1 - t)) * 1.15];
+    };
+    const gapePt = (th, t, out = .0036) => {
+      const y = .17 * (2 * t - 1), ry = Math.sqrt(Math.max(0, 1 - (y / .17) ** 2));
+      const [X, Y, Z] = morphVis(.13 * ry * Math.sin(th), y, .12 * ry * Math.cos(th));
+      const l = Math.hypot(X, Z) || 1; return [X + out * X / l, Y, Z + out * Z / l];
+    };
+    b.computeBoundingSphere();
+    const hitMesh = new THREE.Mesh(b); hitMesh.updateMatrixWorld(true); const rc = new THREE.Raycaster();
+    // one continuous gape: left head → left side → across the front of the bill → right side → right head
+    const tail = sgn => {
+      const origin = gapePt(sgn * 1.57, .662, -.0012), pts = [];             // same t as the arc end, so the junction stays smooth
+      const zEnd = -.122;                                                   // follow the buried flank almost to the head cap (−.14)
+      const y0 = origin[1], z0 = origin[2], rise = .10;                     // incoming dy/d(−z) of the front arc ≈ .10; ease it to 0 so the corner isn't an elbow
+      for(let i = 1; i <= 14; i++){
+        const u = i / 14, z = z0 + (zEnd - z0) * u;
+        const ue = Math.min(1, u / .42);                                    // slope eases to 0 over the first 42% of the tail
+        const y = y0 + rise * (z0 - zEnd) * (ue - ue * ue / 2) * .42;       // integral of rise*(1-ue) * dz
+        rc.set(new THREE.Vector3(sgn * .4, y, z), new THREE.Vector3(-sgn, 0, 0));
+        const hit = rc.intersectObject(hitMesh)[0]; if(!hit) continue;
+        if(Math.abs(hit.point.x) < .07) break;                              // stop before the path wraps onto the back cap (would poke toward the eye)
+        const out = -.0010 - .0014 * (u > .7 ? (u - .7) / .3 : 0);          // a little extra inset only at the commissure, so the end cap doesn't poke
+        pts.push([hit.point.x + out * sgn, hit.point.y, hit.point.z]);
+      }
+      return pts;
+    };
+    const P = [...tail(-1).reverse()];
+    for(let i = 0; i <= 28; i++){ const u = i / 28, th = -1.57 + Math.PI * u;   // −π/2 (left) .. 0 (front) .. +π/2 (right)
+      const t = .662 - .012 * Math.max(0, Math.cos(th));                     // almost level; a very slight dip at the front (closed gape, not a face-smile)
+      P.push(gapePt(th, t, -.0012)); }                                      // slightly under the surface so the tube doesn't widen the silhouette
+    P.push(...tail(1));
+    o.gapeHead = hl(tube(P, u => {
+      const tpr = u < .05 ? u / .05 : u > .95 ? (1 - u) / .05 : 1;           // very short end taper, only so the commissure cap isn't a knob
+      return .0040 * (.6 + .4 * tpr);
+    }, 48, 8), U, V, h, .05);
+    o.beakHead = hl(b, U, V, h, .05);
     return o; },
   zippy(G, V){ const U = V.U;
     const t = sideFin([[.02, -.05], [-.07, -.1], [-.17, -.17], [-.22, -.15], [-.2, -.05], [-.205, 0], [-.2, .05], [-.22, .15], [-.17, .17], [-.07, .1], [.02, .05]], .045, .02);
@@ -314,8 +361,8 @@ const POST = {
   tusk(c){ const { G, M, addH } = c; addH(G.feat.padHead, M.plain); addH(G.feat.noseHead, M.c(0x3a2214, { rough: .6 })); addH(G.feat.whiskHead, M.c(0x3a2214));
     addH(G.feat.tuskHead, M.c(0xf6f1e4, { rough: .5 })); },
   mo(c){ const { G, M, addH } = c; addH(G.feat.snoutHead, M.plain); addH(G.feat.dotHead, M.c(0x3c4239, { rough: .6 })); addH(G.feat.whiskHead, M.c(0x5a6157)); },
-  gus(c){ const { G, M, addH, black, U } = c; addH(G.feat.beakHead, M.c(0xf2b21e, { rough: .7, sheenCol: 0xffe9a0 }));
-    const t = new THREE.TorusGeometry(.036 * U, .0055 * U, 8, 28, 2.2); t.rotateZ(-Math.PI / 2 - 1.1); const m = addH(t, black); m.position.copy(G.feat.smileAt); },
+  gus(c){ const { G, M, addH, black } = c; addH(G.feat.beakHead, M.c(0xf2b21e, { rough: .7, sheenCol: 0xffe9a0 }));
+    addH(G.feat.gapeHead, black); },
   zippy(c){ const { G, V, U, M, tail } = c; tail.position.set(0, .44 * U, -.3 * U); tail.add(new THREE.Mesh(G.feat.tail, M.c(V.blue))); },
   shelly(c){ const { G, V, M, rig, ghost } = c; const sm = clay(V.shell, ghost, { ...M.o, paint: M.paint(1) }); const sh = new THREE.Mesh(G.feat.shellRig, sm); sh.name = 'shell'; rig.add(sh); c.parts.shell = sh; },
   coco(c){ const { G, U, M, addH, tail } = c; addH(G.feat.snoutHead, M.plain); tail.position.set(0, .2 * U, -.18 * U); tail.add(new THREE.Mesh(G.feat.tail, M.plain)); },

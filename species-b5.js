@@ -5,7 +5,7 @@
 // no skinned meshes, no per-frame allocations). Self-contained (helpers copied from species-b4.js, so b2/b3/b4 do not change).
 // Parts contract: rig, body, head, hatAnchor, eyeAnchor, sh+-1 > arm+-1, foot+-1, tail.
 import * as THREE from 'three';
-import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261127-3';
+import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261128-3';
 
 const rnd = (f, u) => u > .84 ? f(.84) * Math.sqrt(Math.max(0, 1 - ((u - .84) / .16) ** 2)) : f(u);   // round the tip off (closes to a point at u=1)
 const STAR = { R: .44, chord: u => rnd(v => .30 * (1 - v) ** .75 + .07, u), thick: u => rnd(v => .2 * (1 - .5 * v), u) };
@@ -407,8 +407,9 @@ function radAt(P, y){ for(let i = 1; i < P.length; i++) if(P[i].y >= y){ const a
 
 /** Per-species clothing fit (rig units; hatY / eyeY / eyeZ head-local). Same fields as species-b3.js / b4 CLOTH_FIT. */
 export const CLOTH_FIT = {
-  stella: { teeBottom: .6, teeTop: .92, teeScale: 1.04, pantBottom: .45, pantTop: .6, pantScale: 1.05, pantTrim: null, shoes: 'feet', shoeScale: .8,
-            eyeY: -.2, eyeZ: -.239, eyeScale: [.85, 1.0, 1.0], hatY: .61, hatScale: .5, wristScale: .85, handScale: .85 },
+  stella: { teeBottom: .70, teeTop: 1.00, teeScale: 1.10, pantBottom: .62, pantTop: .72, pantScale: 1.10, pantTrim: null, shoes: 'feet', shoeScale: 1.05,
+            jacketBottom: .68, jacketTop: 1.04, jacketScale: 1.10,
+            eyeY: -.06, eyeZ: .20, eyeScale: [1.22, 1.08, 1.04], hatY: .74, hatScale: .88, wristScale: 1.28, handScale: 1.32 },
   hank:   { teeBottom: .4, teeTop: .74, teeScale: 1.04, pantBottom: .26, pantTop: .4, pantScale: 1.05, pantTrim: null, shoes: 'feet', shoeScale: .85,
             eyeY: -.19, eyeZ: .322, eyeScale: [1.0, 1.05, 1.0], hatY: .65, hatScale: 1.0, hatZ: -.12, wristScale: .85, handScale: .85 },
   inky:   { teeBottom: .5, teeTop: .94, teeScale: 1.04, pantBottom: .26, pantTop: .5, pantScale: 1.05, pantTrim: null, shoes: 'feet', shoeScale: .9,
@@ -428,6 +429,6 @@ export function clothFit(kind){ return CLOTH_FIT[kind] || {}; }
 export function clothProfile(P, kind){ let i = 0; while(i < P.length && P[i].x < .08) i++; const sk = P[Math.min(i, P.length - 1)], out = [];
   if(sk.y > .02) out.push(new THREE.Vector2(sk.x, 0)); for(let j = i; j < P.length; j++) out.push(new THREE.Vector2(Math.max(0, P[j].x), P[j].y));
   const fit = CLOTH_FIT[kind]; if(fit) Object.assign(out, fit);
-  return out; }
+  out.kind = kind; return out; }
 export const B5_PROFILES = {};
 export function b5Profile(kind){ return B5_PROFILES[kind] || (B5_PROFILES[kind] = geos(kind).prof); }

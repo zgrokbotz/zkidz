@@ -9,12 +9,12 @@ import { openSpeller } from './speller/speller.js?v=20261128-2';
 import { openSwim } from './swim/swim.js?v=20261128-1';
 import { openBubble } from './bubble/bubble.js?v=20261124-7';
 import { syncLobbyChar, initLobbyChest } from './lobbyanim/lobbyanim.js?v=20261127-3';
-import { buildOllieV2, installOllieV2, setOllieVariant, OLLIE_PROFILES } from './ollie-v2.js?v=20261127-3';
+import { buildOllieV2, installOllieV2, setOllieVariant, OLLIE_PROFILES } from './ollie-v2.js?v=20261128-3';
 import { animateChar, triggerAnim } from './zkidz-anim.js?v=20261127-3';
 import { setupVisionScene, setVisionToneMapping, buildPedestal, addBlobShadow, VISION_ACES, VISION_EXPOSURE } from './zkidz-look.js?v=20261124-3';
 import { uTime, uOcc, patch, buildCoralGeos, buildMats, sandMaterial, CORAL_PAL, Instancer, coralHedge, kelp, godRays, specks, farReef, archway, mtx, MATS, CORAL_GEOS } from './gfx.js?v=20261124-3';
 import * as LB from './lb.js?v=20261124-3';
-import { ITEMS_V2, wrapAddEquipment, installAccessoriesV2, tickAccessories, applyLegacyFraming, outfitMotionPad, HEAVENLY_EQ, LAVA_EQ } from './accessories-v2.js?v=20261124-3';
+import { ITEMS_V2, wrapAddEquipment, installAccessoriesV2, tickAccessories, applyLegacyFraming, outfitMotionPad, HEAVENLY_EQ, LAVA_EQ } from './accessories-v2.js?v=20261128-3';
 
 /* ===================== DATA ===================== */
 const RARITIES = [

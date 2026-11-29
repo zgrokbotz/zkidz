@@ -11,7 +11,7 @@
 //  - Parts contract unchanged: rig, body, head (invisible pivot on the torso), hatAnchor, eyeAnchor, sh±1 > arm±1,
 //    foot±1 (unit spheres scaled, so shoes still fit), tail (a Group; empty where the mockup has no tail).
 import * as THREE from './vendor/three.module.min.js?v=20261124-3';
-import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261127-3';
+import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261128-3';
 
 const TAU = Math.PI * 2, Zv = new THREE.Vector3(0, 0, 1);
 
@@ -562,17 +562,15 @@ export const CLOTH_FIT = {
     wristScale: 1, handScale: 1
   },
   jelly: {
-    teeBottom: 1.05, teeTop: 1.17, teeScale: 1.02,         // front of the upper dome, just under the face (smile ≈1.22)
-    teeArc: Math.PI * 0.80,                               // front bib (~144°); a full lathe still reads as a ring from the lobby cam
-    pantBottom: .70, pantTop: .80, pantScale: 1.18,         // underside skirt only — keep a gap under the shirt
+    teeBottom: .85, teeTop: 1.16, teeScale: 1.06,          // fallback only; custom dome cover is built in accessories-v2
+    pantBottom: .62, pantTop: .90, pantScale: 1.04,         // fallback only; custom rim skirt is built in accessories-v2
     pantTrim: null,
-    jacketCollar: false, jacketScale: 1.02,               // same span as the tee; no collar (a torus would read as a ring)
-    jacketBottom: 1.05, jacketTop: 1.17,
-    jacketArc: Math.PI * 0.80,
+    jacketCollar: false, jacketScale: 1.06,
+    jacketBottom: .85, jacketTop: 1.16,
     shoes: 'hide', shoeScale: 1,                           // do not recolor the trumpet legs
-    hatY: .50, hatScale: 1.12,                            // sit on the bell top (old 1.65 beanie swallowed the bell in the lobby cam)
-    eyeY: -.126, eyeZ: .18, eyeScale: [1.58, 1.10, 1.05],  // push rims in front of the bell (old eyeZ .10 was 1.5cm inside)
-    wristScale: .9, handScale: .9
+    hatY: .62, hatScale: 1.18,
+    eyeY: -.10, eyeZ: .22, eyeScale: [1.52, 1.10, 1.05],
+    wristScale: 1.16, handScale: 1.18
   },
   lulu: {
     teeBottom: .60, teeTop: 1.20, teeScale: 1.04,
@@ -621,6 +619,6 @@ export function clothFit(kind){ return CLOTH_FIT[kind] || {}; }
 export function clothProfile(P, kind){ let i = 0; while(i < P.length && P[i].x < .08) i++; const sk = P[Math.min(i, P.length - 1)], out = [];
   if(sk.y > .02) out.push(new THREE.Vector2(sk.x, 0)); for(let j = i; j < P.length; j++) out.push(new THREE.Vector2(Math.max(0, P[j].x), P[j].y));
   const fit = CLOTH_FIT[kind]; if(fit) Object.assign(out, fit);
-  return out; }
+  out.kind = kind; return out; }
 export const B2_PROFILES = {}; // filled lazily (needs geometry); use b2Profile(kind)
 export function b2Profile(kind){ return B2_PROFILES[kind] || (B2_PROFILES[kind] = geos(kind).prof); }

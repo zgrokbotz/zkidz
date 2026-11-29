@@ -589,13 +589,333 @@ export function addEquipmentV2(m, parts, g, H){
   return true;
 }
 
+
+/* ---------------- Stella / Jelly per-species garments (not generic rings) ----------------
+   Stella: disc-hugging oval shell + sleeves on arm±1 + leg tubes on the two lower points.
+   Jelly: tight lathe that follows the bell profile (dome cover) + a skirt that hangs from the
+   rim over the tentacle tops without floating wider than the bell. Attach to body / sh / arm / foot.
+   Eyes stay clear. No skinned meshes. */
+function garmentMat(m){
+  const typ = m.type, side = THREE.DoubleSide;
+  if(typ === 'hawaii')  return MM(m, 0xffffff, { map: hawaiiMap(), mapKey: 'hawaii', side, rough: .75 });
+  if(typ === 'sailor')  return MM(m, 0xffffff, { map: sailorMap(), mapKey: 'sailor', side, rough: .75 });
+  if(typ === 'hoodie')  return MM(m, 0xffffff, { map: sunsetMap(), mapKey: 'sunset', side, rough: .75, emissive: m.glow || 0x661400, ei: .3 });
+  if(typ === 'starlegs') return MM(m, 0xffffff, { map: starMap(),   mapKey: 'stars',  side, rough: .7,  emissive: m.glow || 0x1a0840, ei: .4 });
+  if(typ === 'board')   return MM(m, 0xffffff, { map: nebulaMap(), mapKey: 'nebula', side, rough: .72, emissive: m.glow || 0x2a0a80, ei: .35 });
+  if(typ === 'robe' || typ === 'drape') return creamM({ c: 0xfffdf8, side, rough: .78 });
+  return MM(m, m.c, { side, rough: .75 });
+}
+function fitLathe(y0, y1, sc, n, segs, zSq){
+  n = n || 16; segs = segs || 20; zSq = zSq == null ? 1 : zSq;
+  return geo(`fitL:${profKey()}:${y0}:${y1}:${sc}:${n}:${segs}:${zSq}`, () => {
+    const pts = [];
+    for(let i = 0; i <= n; i++){ const y = y0 + (y1 - y0) * i / n; pts.push(new THREE.Vector2(Math.max(.02, bodyR(y) * sc), y)); }
+    const g = new THREE.LatheGeometry(pts, segs);
+    if(zSq !== 1){ g.scale(1, 1, zSq); g.computeVertexNormals(); }
+    return g;
+  });
+}
+function fitSkirt(yTop, yHem, rTop, rHem, segs, zSq){
+  segs = segs || 20; zSq = zSq == null ? 1 : zSq;
+  return geo(`fitSk:${yTop}:${yHem}:${rTop}:${rHem}:${segs}:${zSq}`, () => {
+    const pts = [];
+    for(let i = 0; i <= 8; i++){
+      const t = i / 8, e = t * t, y = yTop + (yHem - yTop) * t, r = rTop + (rHem - rTop) * e;
+      pts.push(new THREE.Vector2(r, y));
+    }
+    const g = new THREE.LatheGeometry(pts, segs);
+    if(zSq !== 1){ g.scale(1, 1, zSq); g.computeVertexNormals(); }
+    return g;
+  });
+}
+const ST_U = 2.3, ST_CY = .44 * ST_U, ST_R = .44 * ST_U, ST_Z = .52;
+function starHalfChord(u){
+  const raw = (u > .84)
+    ? (.30 * Math.pow(1 - .84, .75) + .07) * Math.sqrt(Math.max(0, 1 - ((u - .84) / .16) ** 2))
+    : .30 * Math.pow(Math.max(0, 1 - u), .75) + .07;
+  return raw * .5 * ST_U;
+}
+function addStellaSleeves(parts, mat, u0, u1){
+  const L = ( .44 - .035 ) * ST_U, y0 = -L * u0, y1 = -L * u1, len = Math.abs(y1 - y0), mid = (y0 + y1) / 2;
+  const r0 = starHalfChord(u0) * 1.18, r1 = starHalfChord(u1) * 1.18;
+  const g = geo(`stSl:${u0}:${u1}`, () => new THREE.CylinderGeometry(r1, r0, len, 12, 1, true));
+  for(const s of [-1, 1]){
+    const arm = parts['arm' + s]; if(!arm) continue;
+    const m = new THREE.Mesh(g, mat); m.material.side = THREE.DoubleSide;
+    m.position.set(0, mid, 0); m.scale.z = .48; arm.add(m);
+  }
+}
+function addStellaLegs(body, mat, u0, u1){
+  for(const angDeg of [234, 306]){
+    const ang = angDeg * Math.PI / 180, dir = new THREE.Vector3(Math.cos(ang), Math.sin(ang), 0);
+    const p0 = new THREE.Vector3(0, ST_CY, 0).addScaledVector(dir, ST_R * u0);
+    const p1 = new THREE.Vector3(0, ST_CY, 0).addScaledVector(dir, ST_R * u1);
+    const mid = p0.clone().add(p1).multiplyScalar(.5), len = p0.distanceTo(p1);
+    const r0 = starHalfChord(u0) * 1.22, r1 = starHalfChord(u1) * 1.22;
+    const mesh = new THREE.Mesh(geo(`stLg:${u0}:${u1}`, () => new THREE.CylinderGeometry(r1, r0, len, 12, 1, true)), mat);
+    mesh.material.side = THREE.DoubleSide;
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    mesh.position.copy(mid); mesh.scale.z = .48; body.add(mesh);
+  }
+}
+function stellaWaist(body, mat, y0, y1){
+  body.add(new THREE.Mesh(fitLathe(y0, y1, 1.10, 8, 18, ST_Z), mat));
+}
+function stellaFrontZ(y, sc){ return Math.max(.06, bodyR(y) * ST_Z * (sc || 1.12)) + .012; }
+function dressStella(typ, m, mat, parts, body, slot, id){
+  const isTop = slot === 'top';
+  if(isTop){
+    if(typ === 'cape'){
+      const cloth = mat, gold = goldM({ c: m.c2 || 0xffe27a });
+      const cape = new THREE.Mesh(capeGeo(), cloth); cape.scale.set(.85, .8, .8);
+      cape.position.set(0, 1.02, -.28); body.add(cape);
+      const clasp = new THREE.Mesh(geo('stClasp', () => new THREE.SphereGeometry(.045, 8, 6)), gold);
+      clasp.position.set(0, 1.08, stellaFrontZ(1.08)); body.add(clasp);
+      return true;
+    }
+    const y0 = (typ === 'robe' || typ === 'jacket') ? .68 : .70;
+    const y1 = typ === 'jacket' ? 1.04 : typ === 'robe' ? 1.06 : 1.00;
+    const sc = typ === 'robe' ? 1.14 : typ === 'vest' ? 1.12 : 1.10;
+    body.add(new THREE.Mesh(fitLathe(y0, y1, sc, 14, 20, ST_Z), typ === 'robe' ? mat : mat));
+    if(typ === 'tee' || typ === 'sailor' || typ === 'hawaii' || typ === 'hoodie') addStellaSleeves(parts, mat, .22, .62);
+    if(typ === 'jacket') addStellaSleeves(parts, mat, .20, .78);
+    if(typ === 'robe') addStellaSleeves(parts, mat, .20, .55);
+    if(typ === 'jacket'){
+      const zip = new THREE.Mesh(geo('stZip', () => new THREE.BoxGeometry(.03, Math.max(.2, y1 - y0 - .06), .02)), M(0xdddddd, { metal: .8, rough: .3 }));
+      zip.position.set(0, (y0 + y1) / 2, stellaFrontZ((y0 + y1) / 2, sc)); body.add(zip);
+    }
+    if(typ === 'hoodie'){
+      const hood = new THREE.Mesh(geo('stHood', () => new THREE.SphereGeometry(.28, 14, 10, 0, Math.PI * 2, 0, Math.PI * .7)), mat);
+      hood.position.set(0, 1.62, -.02); hood.scale.set(1.05, 1.15, .85); body.add(hood);
+      const pocket = new THREE.Mesh(geo('stHpock', () => new THREE.BoxGeometry(.28, .12, .05)), mat);
+      pocket.position.set(0, .82, stellaFrontZ(.82)); body.add(pocket);
+    }
+    if(typ === 'sailor'){
+      const col = M(m.c2 || 0xf4f7ff, { rough: .75, side: THREE.DoubleSide });
+      const flap = new THREE.Mesh(geo('stScollar', () => new THREE.BoxGeometry(.32, .02, .16)), col);
+      flap.position.set(0, y1 - .02, -stellaFrontZ(y1) * .4); flap.rotation.x = .35; body.add(flap);
+      const tie = new THREE.Mesh(geo('stStie', () => new THREE.BoxGeometry(.05, .12, .02)), M(0xe8322f, { rough: .7 }));
+      tie.position.set(0, y1 - .08, stellaFrontZ(y1 - .08)); body.add(tie);
+    }
+    if(typ === 'vest'){
+      const tape = M(0xf4f4f4, { rough: .6 });
+      for(const y of [.80, .94]){
+        const t = new THREE.Mesh(geo(`stVtape:${y}`, () => new THREE.BoxGeometry(.36, .04, .03)), tape);
+        t.position.set(0, y, stellaFrontZ(y, 1.14)); body.add(t);
+      }
+      const buck = new THREE.Mesh(geo('stVbuck', () => new THREE.BoxGeometry(.10, .06, .03)), M(0x222222, { metal: .5, rough: .4 }));
+      buck.position.set(0, .87, stellaFrontZ(.87, 1.14) + .01); body.add(buck);
+    }
+    if(typ === 'apron'){
+      // replace the full shell with a front panel (apron shouldn't wrap the back as a bulky ring)
+      // (shell already added — leave a thin bodice and put a panel on top)
+      const cloth = mat, red = MM(m, m.c2 || 0xd12a2a);
+      const panel = new THREE.Mesh(geo('stApron', () => new THREE.BoxGeometry(.42, .38, .04)), cloth);
+      panel.position.set(0, .86, stellaFrontZ(.86)); body.add(panel);
+      const pocket = new THREE.Mesh(geo('stApock', () => new THREE.BoxGeometry(.16, .10, .03)), cloth);
+      pocket.position.set(0, .74, stellaFrontZ(.74) + .02); body.add(pocket);
+      const ker = new THREE.Mesh(geo('stAker', () => new THREE.BoxGeometry(.16, .06, .02)), red);
+      ker.position.set(0, 1.00, stellaFrontZ(1.00)); body.add(ker);
+    }
+    if(typ === 'robe'){
+      const gold = goldM({ ei: .65 });
+      const hem = new THREE.Mesh(fitLathe(.68, .76, 1.16, 6, 16, ST_Z), gold); body.add(hem);
+    }
+    return true;
+  }
+  // bottoms
+  const waistY0 = .62, waistY1 = .72;
+  const isShort = typ === 'cargo' || typ === 'board' || (id && id.indexOf('shorts') === 0);
+  const isLong = !isShort && (typ === 'pants' || typ === 'joggers' || typ === 'starlegs');
+  stellaWaist(body, typ === 'drape' || typ === 'robe' ? mat : mat, waistY0, waistY1);
+  if(isLong) addStellaLegs(body, mat, .48, .90);
+  else if(typ === 'overalls'){ addStellaLegs(body, mat, .48, .86);
+    const bib = new THREE.Mesh(geo('stBib', () => new THREE.BoxGeometry(.36, .34, .045)), mat);
+    bib.position.set(0, .90, stellaFrontZ(.90)); body.add(bib);
+    const gold = M(0xffd24a, { metal: .7, rough: .3 });
+    for(const s of [-1, 1]){
+      const b = new THREE.Mesh(geo('stObtn', () => new THREE.SphereGeometry(.03, 8, 6)), gold);
+      b.position.set(.10 * s, 1.02, stellaFrontZ(1.02)); body.add(b);
+      // strap from bib toward each upper side (arm root)
+      const st = new THREE.Mesh(geo('stOstrap', () => new THREE.CylinderGeometry(.022, .022, .28, 8)), mat);
+      st.position.set(.16 * s, 1.10, .04); st.rotation.z = -.55 * s; st.rotation.x = .15; body.add(st);
+    }
+  } else if(typ === 'skirt' || typ === 'tutu' || typ === 'kelpwrap' || typ === 'drape'){
+    addStellaLegs(body, mat, .48, .64);           // cover the upper legs / hip
+    const yW = .64, r0 = Math.max(.12, bodyR(yW) * 1.08);
+    const rW = Math.max(.16, bodyR(.64) * 1.08);
+    if(typ === 'tutu'){
+      const under = MM(m, m.c2 || 0xffe6fa, { side: THREE.DoubleSide, rough: .8 });
+      body.add(new THREE.Mesh(fitSkirt(.66, .50, rW, rW * 1.22, 18, ST_Z * 1.15), mat));
+      body.add(new THREE.Mesh(fitSkirt(.64, .48, rW * 1.02, rW * 1.30, 18, ST_Z * 1.15), under));
+    } else if(typ === 'drape'){
+      const gold = goldM({ ei: .65 });
+      body.add(new THREE.Mesh(fitSkirt(.66, .50, rW, rW * 1.12, 18, ST_Z), mat));
+      body.add(new THREE.Mesh(fitSkirt(.56, .48, rW * 1.08, rW * 1.16, 16, ST_Z), gold));
+    } else if(typ === 'kelpwrap'){
+      const leaf = geo('stKelp', () => { const g = new THREE.SphereGeometry(1, 8, 6); g.scale(.10, .22, .04); g.translate(0, -.18, 0); return g; });
+      const b = MM(m, m.c2 || 0x8ee05a, { rough: .8, side: THREE.DoubleSide });
+      for(let i = 0; i < 5; i++){
+        const a = -1.1 + i * .55, L = new THREE.Mesh(leaf, i % 2 ? b : mat);
+        const r = bodyR(.60) * 1.06; L.position.set(Math.sin(a) * r, .58, Math.cos(a) * r * ST_Z);
+        L.rotation.y = a; L.rotation.x = .3; body.add(L);
+      }
+    } else {
+      body.add(new THREE.Mesh(fitSkirt(.66, .52, rW, rW * 1.14, 18, ST_Z), mat));
+    }
+  } else {
+    // swim shorts and any other shorts-like type
+    addStellaLegs(body, mat, .48, .70);
+  }
+  if(typ === 'cargo'){
+    const den = M(0x8a6a3a, { rough: .8, side: THREE.DoubleSide });
+    for(const s of [-1, 1]){
+      const p = new THREE.Mesh(geo('stCpock', () => new THREE.BoxGeometry(.12, .10, .04)), mat);
+      p.position.set(.22 * s, .62, stellaFrontZ(.62)); body.add(p);
+    }
+  }
+  if(typ === 'joggers'){
+    const cuffM = MM(m, 0x2e3a44, { rough: .75, side: THREE.DoubleSide });
+    addStellaLegs(body, cuffM, .86, .92); // already have long legs; small cuff overlap is ok
+  }
+  if(typ === 'board'){
+    const stripe = M(0x5ff6ff, { emissive: 0x5ff6ff, ei: .5, rough: .4 });
+    const t = new THREE.Mesh(geo('stBstr', () => new THREE.BoxGeometry(.20, .03, .03)), stripe);
+    t.position.set(0, .66, stellaFrontZ(.66)); body.add(t);
+  }
+  return true;
+}
+function jellyFrontZ(y, sc){ return Math.max(.06, bodyR(y) * (sc || 1.06)) + .012; }
+const JELLY_MAX_R = .42 * 2.1; // 0.882, widest point of the bell
+function dressJelly(typ, m, mat, parts, body, slot, id){
+  if(slot === 'top'){
+    if(typ === 'cape'){
+      const gold = goldM({ c: m.c2 || 0xffe27a });
+      const cape = new THREE.Mesh(capeGeo(), mat); cape.scale.set(1.05, 1.0, .9);
+      cape.position.set(0, 1.15, -bodyR(1.10) - .05); body.add(cape);
+      const clasp = new THREE.Mesh(geo('jClasp', () => new THREE.SphereGeometry(.05, 8, 6)), gold);
+      clasp.position.set(0, 1.16, jellyFrontZ(1.16)); body.add(clasp);
+      return true;
+    }
+    // fitted dome cover: below the eyes (1.26) / smile (1.22), down to the rim (~.85)
+    const y0 = typ === 'robe' ? .84 : typ === 'vest' ? .88 : .85;
+    const y1 = typ === 'robe' ? 1.18 : typ === 'jacket' ? 1.16 : 1.16;
+    const sc = typ === 'robe' ? 1.08 : typ === 'vest' ? 1.07 : 1.06;
+    body.add(new THREE.Mesh(fitLathe(y0, y1, sc, 16, 22, 1), mat));
+    if(typ === 'jacket'){
+      const zip = new THREE.Mesh(geo('jZip', () => new THREE.BoxGeometry(.03, Math.max(.2, y1 - y0 - .08), .02)), M(0xdddddd, { metal: .8, rough: .3 }));
+      zip.position.set(0, (y0 + y1) / 2, jellyFrontZ((y0 + y1) / 2, sc)); body.add(zip);
+    }
+    if(typ === 'hoodie'){
+      const hood = new THREE.Mesh(geo('jHood', () => new THREE.SphereGeometry(.42, 14, 10, 0, Math.PI * 2, 0, Math.PI * .62)), mat);
+      hood.position.set(0, 1.62, -.04); hood.scale.set(1.15, 1.0, 1.05); body.add(hood);
+      const pocket = new THREE.Mesh(geo('jHpock', () => new THREE.BoxGeometry(.36, .14, .05)), mat);
+      pocket.position.set(0, .98, jellyFrontZ(.98)); body.add(pocket);
+    }
+    if(typ === 'sailor'){
+      const col = M(m.c2 || 0xf4f7ff, { rough: .75, side: THREE.DoubleSide });
+      const flap = new THREE.Mesh(geo('jScollar', () => new THREE.BoxGeometry(.40, .02, .18)), col);
+      flap.position.set(0, y1 - .02, -jellyFrontZ(y1) * .25); flap.rotation.x = .3; body.add(flap);
+      const tie = new THREE.Mesh(geo('jStie', () => new THREE.BoxGeometry(.055, .13, .02)), M(0xe8322f, { rough: .7 }));
+      tie.position.set(0, y1 - .10, jellyFrontZ(y1 - .10)); body.add(tie);
+    }
+    if(typ === 'vest'){
+      const tape = M(0xf4f4f4, { rough: .6, side: THREE.DoubleSide });
+      for(const y of [.96, 1.08]){
+        // thin band that follows the bell (tight), not a floating hoop
+        body.add(new THREE.Mesh(fitLathe(y - .02, y + .02, sc * 1.02, 4, 20, 1), tape));
+      }
+      const buck = new THREE.Mesh(geo('jVbuck', () => new THREE.BoxGeometry(.12, .07, .03)), M(0x222222, { metal: .5, rough: .4 }));
+      buck.position.set(0, 1.02, jellyFrontZ(1.02, 1.08) + .01); body.add(buck);
+    }
+    if(typ === 'apron'){
+      const cloth = mat, red = MM(m, m.c2 || 0xd12a2a);
+      const panel = new THREE.Mesh(geo('jApron', () => new THREE.BoxGeometry(.50, .42, .04)), cloth);
+      panel.position.set(0, 1.00, jellyFrontZ(1.00)); body.add(panel);
+      const pocket = new THREE.Mesh(geo('jApock', () => new THREE.BoxGeometry(.20, .12, .03)), cloth);
+      pocket.position.set(0, .88, jellyFrontZ(.88) + .02); body.add(pocket);
+      const ker = new THREE.Mesh(geo('jAker', () => new THREE.BoxGeometry(.18, .06, .02)), red);
+      ker.position.set(0, 1.16, jellyFrontZ(1.16)); body.add(ker);
+    }
+    if(typ === 'robe'){
+      const gold = goldM({ ei: .65 });
+      body.add(new THREE.Mesh(fitLathe(.84, .90, 1.10, 6, 18, 1), gold));
+    }
+    return true;
+  }
+  // bottoms: skirt hanging from the rim over the tentacle tops, never wider than the bell
+  const yRim = typ === 'joggers' || typ === 'pants' || typ === 'starlegs' ? .90 : typ === 'overalls' ? .90 : .90;
+  const drop = (typ === 'pants' || typ === 'joggers' || typ === 'starlegs') ? .28
+             : (typ === 'tutu') ? .22
+             : (typ === 'drape') ? .26
+             : (typ === 'overalls') ? .22
+             : .18; // shorts, cargo, board, skirt, kelp, swim
+  const yHem = yRim - drop;
+  const rTop = Math.min(JELLY_MAX_R * 1.02, bodyR(yRim) * 1.04);
+  const flare = typ === 'tutu' ? 1.10 : typ === 'skirt' ? 1.08 : typ === 'drape' ? 1.07 : 1.05;
+  const rHem = Math.min(JELLY_MAX_R * 1.06, rTop * flare);
+  const under = (typ === 'tutu') ? MM(m, m.c2 || 0xffe6fa, { side: THREE.DoubleSide, rough: .8 }) : null;
+  if(typ === 'tutu'){
+    body.add(new THREE.Mesh(fitSkirt(yRim, yHem + .02, rTop, rHem, 22), mat));
+    body.add(new THREE.Mesh(fitSkirt(yRim - .02, yHem - .02, rTop * 1.02, Math.min(JELLY_MAX_R * 1.08, rHem * 1.06), 22), under));
+  } else if(typ === 'drape'){
+    const gold = goldM({ ei: .65 });
+    body.add(new THREE.Mesh(fitSkirt(yRim, yHem, rTop, rHem, 22), mat));
+    body.add(new THREE.Mesh(fitSkirt(yHem + .06, yHem, rHem * .98, Math.min(JELLY_MAX_R * 1.07, rHem * 1.04), 18), gold));
+  } else {
+    body.add(new THREE.Mesh(fitSkirt(yRim, yHem, rTop, rHem, 22), mat));
+  }
+  // tight waist at the rim so it sits on the bell, not around it as a hoop
+  body.add(new THREE.Mesh(fitLathe(yRim - .03, yRim + .04, 1.05, 6, 20, 1), typ === 'drape' ? creamM({ c: 0xfffdf8, side: THREE.DoubleSide }) : mat));
+  if(typ === 'overalls'){
+    const bib = new THREE.Mesh(geo('jBib', () => new THREE.BoxGeometry(.42, .38, .045)), mat);
+    bib.position.set(0, 1.08, jellyFrontZ(1.08)); body.add(bib);
+    const gold = M(0xffd24a, { metal: .7, rough: .3 });
+    for(const s of [-1, 1]){
+      const b = new THREE.Mesh(geo('jObtn', () => new THREE.SphereGeometry(.03, 8, 6)), gold);
+      b.position.set(.12 * s, 1.20, jellyFrontZ(1.20)); body.add(b);
+    }
+  }
+  if(typ === 'cargo'){
+    for(const s of [-1, 1]){
+      const p = new THREE.Mesh(geo('jCpock', () => new THREE.BoxGeometry(.14, .10, .04)), mat);
+      p.position.set(.28 * s, yRim - .06, jellyFrontZ(yRim - .06) * .6); body.add(p);
+    }
+  }
+  if(typ === 'kelpwrap'){
+    const leaf = geo('jKelp', () => { const g = new THREE.SphereGeometry(1, 8, 6); g.scale(.12, .26, .045); g.translate(0, -.20, 0); return g; });
+    const b = MM(m, m.c2 || 0x8ee05a, { rough: .8, side: THREE.DoubleSide });
+    for(let i = 0; i < 6; i++){
+      const a = i / 6 * Math.PI * 2, L = new THREE.Mesh(leaf, i % 2 ? b : mat);
+      L.position.set(Math.sin(a) * rHem * .92, yHem + .06, Math.cos(a) * rHem * .92);
+      L.rotation.y = a; L.rotation.x = .35; body.add(L);
+    }
+  }
+  if(typ === 'board'){
+    const stripe = M(0x5ff6ff, { emissive: 0x5ff6ff, ei: .5, rough: .4, side: THREE.DoubleSide });
+    body.add(new THREE.Mesh(fitLathe(yRim - .08, yRim - .05, 1.05, 4, 18, 1), stripe));
+  }
+  return true;
+}
+function dressSpecialGarment(kind, it, parts, rig, slot){
+  const body = parts && parts.body; if(!body) return false;
+  const m = it.m, typ = m.type, mat = garmentMat(m);
+  if(kind === 'stella') return dressStella(typ, m, mat, parts, body, slot, it.id);
+  if(kind === 'jelly')  return dressJelly(typ, m, mat, parts, body, slot, it.id);
+  return false;
+}
+
 export function wrapAddEquipment(originalAdd, IMAP){
   return function addEquipment(g, parts, eq){
     const leftover = {};
     const P = _getProfile && _getProfile();
+    const kind = P && P.kind;
     for(const slot in eq){
       const it = IMAP[eq[slot]]; if(!it) continue;
       if(slot === 'shoes' && P && P.shoes === 'hide') continue;
+      if((kind === 'stella' || kind === 'jelly') && (slot === 'top' || slot === 'bottom')){
+        if(dressSpecialGarment(kind, it, parts, g, slot)) continue;
+      }
       if(addEquipmentV2(it.m, parts, g, pickAnchor(it.m, parts))){
         if(slot === 'bottom') addPantTrim(g);
         const sc = slotScale(slot, 1);
