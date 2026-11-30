@@ -115,10 +115,16 @@ function clipHappy(P, t){ neutral(P);           // bouncy cheer, loops every 2*P
   P[SLX]=-.2; P[SRX]=-.2;
   P[FLY]=up*.05; P[FRY]=up*.05;
 }
-function clipWave(P, t){ clipIdle(P, t);       // hello: right arm up and waving, lean in
-  P[SRZ]=2.45+Math.sin(t*9)*.38; P[SRX]=-.35; P[SRY]=Math.sin(t*9)*.15;
-  P[HZ]=-.14+Math.sin(t*1.5)*.04; P[HY]=.12; P[RZ]=-.05+Math.sin(t*4.5)*.025; P[RX]=.04;
-  P[SLZ]=-.2; P[PY]+=Math.abs(Math.sin(t*4.5))*.03;
+function clipWave(P, t, armRz=0){ clipIdle(P, t);
+  // hello: a smaller wave beside the head, slightly in front of the head plane (never behind it).
+  // Characters whose bind-pose arms are already raised (Stella, Pinchy, Lulu, …) only get a
+  // short wag — their hands are already up, so a full 140° lift would swing past the head.
+  const BESIDE=2.05;                                 // ~117° total (shoulder + bind), next to the head
+  const lift=Math.max(.18, Math.min(1.95, BESIDE-armRz));
+  const wag=armRz>1.1 ? .14 : .22;
+  P[SRZ]=lift+Math.sin(t*9)*wag; P[SRX]=-.16; P[SRY]=Math.sin(t*9)*.12;
+  P[HZ]=-.10+Math.sin(t*1.5)*.04; P[HY]=.10; P[RZ]=-.04+Math.sin(t*4.5)*.02; P[RX]=.03;
+  P[SLZ]=-.16; P[PY]+=Math.abs(Math.sin(t*4.5))*.03;
 }
 function clipAir(P, t){ neutral(P);            // airborne pose: stretch, arms up, feet tucked
   P[SQ]=1.08; P[SLZ]=-1.9; P[SRZ]=1.9; P[SLX]=-.3; P[SRX]=-.3; P[HX]=-.12;
@@ -157,6 +163,8 @@ function init(o){
   if(!A.gills.length){ for(const c of p.head.children){ if(!c.isMesh && c!==p.hatAnchor && c!==p.eyeAnchor && c.children.length>=2) mark(c); } }
   if(!kind) kind = A.gills.length ? 'bubbles' : 'ollie';
   A.sp=SPECIES[kind]||SPECIES.ollie; A.kind=kind; A.st=STYLES[o.userData.animStyle]||STYLES.calm;
+  // bind-pose arm lift (absolute z). Used to keep already-raised arms from waving over the head.
+  A.armRz=Math.max(Math.abs((p.arm1&&p.arm1.rotation.z)||0), Math.abs((p['arm-1']&&p['arm-1'].rotation.z)||0));
   o.userData.zkAnim=A; return A;
 }
 
@@ -186,13 +194,13 @@ export function animateChar(o, state='idle', speed=0, dt=1/60, t=0){
   if(wIdle>1e-4){ clipIdle(T,t); addW(P,T,wIdle/sum); }
   if(wLoco>1e-4){ clipLoco(T,A.walk,run); addW(P,T,wLoco/sum); }
   if(A.w[2]>1e-4){ clipHappy(T,t); addW(P,T,A.w[2]/sum); }
-  if(A.w[3]>1e-4){ clipWave(T,t); addW(P,T,A.w[3]/sum); }
+  if(A.w[3]>1e-4){ clipWave(T,t,A.armRz); addW(P,T,A.w[3]/sum); }
   if(A.w[4]>1e-4){ clipAir(T,t); addW(P,T,A.w[4]/sum); }
   // one-shot overlay with fade in/out
   if(A.one){ const D=ONESHOT_DUR[A.one]; A.oneT+=dt; const u=A.oneT/D;
     if(u>=1){ A.one=null; }
     else { const O=A.O;
-      if(A.one==='jump') clipJump(O,u,t); else if(A.one==='tap') clipTap(O,u,t); else if(A.one==='happy') clipHappy(O,A.oneT); else clipWave(O,A.oneT);
+      if(A.one==='jump') clipJump(O,u,t); else if(A.one==='tap') clipTap(O,u,t); else if(A.one==='happy') clipHappy(O,A.oneT); else clipWave(O,A.oneT,A.armRz);
       const env = A.one==='jump'||A.one==='tap' ? Math.min(1,u/.06, (1-u)/.1) : Math.min(1,u/.12,(1-u)/.15);
       const e=smooth(clamp01(env));
       // keep the stride going under a jump/tap while moving: blend feet less
@@ -211,6 +219,17 @@ export function animateChar(o, state='idle', speed=0, dt=1/60, t=0){
     if(ST.extra===2){ const tl=Math.sin(t*.7); P[HZ]+=(.12*Math.sign(tl)*Math.pow(Math.abs(tl),.4))*idleW;        // playful head-tilt holds
       P[RY]+=Math.sin(t*1.1)*.08*idleW; P[TX]+=(.15+Math.sin(t*3.1)*.12)*idleW; P[SRZ]+=.12*idleW; P[SRX]-=.15*idleW;
       P[PY]+=Math.abs(Math.sin(A.walk))*.04*A.amt; } }
+  // Keep raised / waving arms beside the head and in front of (or on) the head plane.
+  // Clamps after flap + style so those additives cannot push a hand behind the head.
+  const waving=A.w[3]>5e-2 || A.one==='wave';
+  const maxZ=Math.max(.22, 2.15-(A.armRz||0));
+  if(waving || (A.armRz||0)>1.0){ if(P[SRZ]>maxZ) P[SRZ]=maxZ; if(P[SLZ]<-maxZ) P[SLZ]=-maxZ; }
+  // +RX swings a hanging arm backward; keep waving / raised arms at or in front of the head plane.
+  if(waving || (A.armRz||0)>.9){
+    const backLim=(A.armRz||0)>.9 ? .02 : .08;
+    if(P[SRX]>backLim) P[SRX]=backLim; if(P[SLX]>backLim) P[SLX]=backLim;
+  }
+  if(waving && P[SRX]>-.10) P[SRX]=-.10;
   // ---- write to parts ----
   const B=A.base, rig=p.rig;
   rig.position.y=P[PY]; rig.rotation.set(P[RX],P[RY],P[RZ]);

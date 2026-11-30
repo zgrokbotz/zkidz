@@ -714,3 +714,9 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
 @media (orientation:portrait) and (max-width:380px){
   #lobby .sq{font-size:clamp(7px, 1.9vw, 11px); letter-spacing:0; text-shadow:0 1px 0 var(--ink),1px 1px 0 var(--ink),-1px 1px 0 var(--ink),1px -1px 0 var(--ink),-1px -1px 0 var(--ink)}
 }
+/* desktop: keep all 8 chest tiers in one full-width row (no lone wrapped card, no empty tracks on the right) */
+@media (min-width:1100px) and (orientation:landscape) and (min-height:501px){
+  .chest-grid{grid-template-columns:repeat(auto-fit,minmax(min(calc(var(--u)*12.5),calc((100% - var(--u)*7)/8)),1fr))}
+  .chest-grid .item .price{font-size:min(calc(var(--u)*2),1.5vw)}
+  .chest-grid .item .price.locked{font-size:min(calc(var(--u)*1.6),1.2vw)}
+}
