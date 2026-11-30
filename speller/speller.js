@@ -31,7 +31,13 @@ let H=null;
 /* ================= public API ================= */
 export function openSpeller(opts={}){
   if(H) closeSpeller();
-  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); injectCss('oceanSpellerCss','./speller.css', import.meta.url); }
+  if(!opts.noCss){
+    injectCss('zkMiniCss','../mini/mini.css', import.meta.url);
+    if(!document.getElementById('oceanSpellerCss')){
+      const l=document.createElement('link'); l.id='oceanSpellerCss'; l.rel='stylesheet';
+      l.href=new URL('./speller.css?v=20261130-4', import.meta.url).href; document.head.appendChild(l);
+    }
+  }
   const root=document.createElement('div'); root.id='oceanSpeller'; root.className='zmini';
   root.innerHTML=`<canvas class="zm-cv sp-cv"></canvas>
     ${topBar({ badge:'LEVEL', badgeVal:'1', extra:`<div class="zm-pill sp-time hidden">⏰ <b>60</b></div><div class="zm-pill sp-score hidden">⭐ <b>0</b></div>` })}
@@ -94,14 +100,18 @@ function showChar(id, anim='wave'){
   o.visible=true; o.rotation.y=0; H.char=o; H.charId=id;
   try{ k.triggerAnim(o, anim); }catch(e){}
 }
+/* desktop-only (matches style.css: min-width 1100px, landscape, min-height 501px) */
+function isDesk(w,h){ return w>=1100 && w>h && h>=501; }
+function deskStage(w){ const stage=Math.min(w*.82,1400), left=Math.round((w-stage)/2); return { stage, left, charX:left+Math.round(stage*.22), fieldX:left+Math.round(stage*.38), fieldR:left+stage }; }
 function frameCam(){
   const k=H.opts.kit; if(!H.cam||!k) return; const w=H.vw, h=H.vh, port=h>w, c=H.cam;
   const el=k.renderer.domElement; const W=el.clientWidth||w, Hh=el.clientHeight||h;
   c.aspect=W/Hh; c.fov=port?58:46;
   if(port){ c.position.set(0, 2.9, 11.6); c.lookAt(0, 1.75, 0); }
   else { c.position.set(0, 2.5, 9.4); c.lookAt(0, 1.5, 0); }
-  // put the character in its own corner of the screen: left third (landscape) / upper part (portrait)
-  const tx = port ? W*.5 : W*.19, ty = port ? Hh*.24 : Hh*.56;
+  // phone/tablet: left third (landscape) / upper part (portrait). desktop: left half of a centered pair
+  const desk=isDesk(W,Hh), st=desk?deskStage(W):null;
+  const tx = port ? W*.5 : desk ? st.charX : W*.19, ty = port ? Hh*.24 : Hh*.56;
   c.setViewOffset(W, Hh, W*.5-tx, Hh*.5-ty, W, Hh); c.updateProjectionMatrix();
 }
 
@@ -114,6 +124,7 @@ function fit(){
   H.r=clamp(Math.min(vw,vh)*(port?.075:.072), 27, 50);
   const slotsH = clamp(H.r*1.5, 44, 74) + 26;
   if(port){ const sy=vh*.42; H.slotBox={ x:8, y:sy, w:vw-16 }; H.area={ x0:6, x1:vw-6, y0:sy+slotsH+6, y1:vh-6 }; }
+  else if(isDesk(vw,vh)){ const st=deskStage(vw); H.slotBox={ x:st.fieldX, y:top+2, w:st.fieldR-st.fieldX-12 }; H.area={ x0:st.fieldX, x1:st.fieldR-8, y0:top+slotsH+8, y1:vh-6 }; }
   else { const x0=vw*.37; H.slotBox={ x:x0, y:top+2, w:vw-x0-12 }; H.area={ x0, x1:vw-8, y0:top+slotsH+8, y1:vh-6 }; }
   const W=$('.sp-word'); W.style.left=H.slotBox.x+'px'; W.style.top=H.slotBox.y+'px'; W.style.width=H.slotBox.w+'px';
   W.style.setProperty('--slot', clamp(H.r*1.35, 40, 68)+'px');

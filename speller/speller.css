@@ -20,5 +20,10 @@
 #oceanSpeller .sp-stats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 #oceanSpeller .sp-stats small{font-size:13px;opacity:.9}
 @media (orientation:landscape){#oceanSpeller .sp-menu{align-items:flex-end;justify-content:center;padding-right:max(16px,env(safe-area-inset-right))}#oceanSpeller .sp-mcard{width:min(540px,58vw)}}
+/* desktop: center the character + card as one group (phone layout unchanged) */
+@media (min-width:1100px) and (orientation:landscape) and (min-height:501px){
+  #oceanSpeller .sp-menu{align-items:flex-start;justify-content:center;padding-left:max(12px,calc(50% - .12 * min(82vw,1400px)));padding-right:max(24px,calc(50% - .5 * min(82vw,1400px)))}
+  #oceanSpeller .sp-mcard{width:min(520px,46vw)}
+}
 @media (max-height:500px){#oceanSpeller .sp-who{font-size:16px}#oceanSpeller .sp-who small{font-size:12px}#oceanSpeller .sp-slots{padding:4px 6px;gap:4px}#oceanSpeller .sp-mcard{padding:8px 12px 10px}#oceanSpeller .sp-mcard .zm-title{font-size:30px}#oceanSpeller .sp-hint{font-size:15px;min-height:44px;padding:4px 10px}}
 body[data-screen=speller] #rotate{display:none!important}

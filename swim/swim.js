@@ -31,7 +31,13 @@ const ROCK_COLS=[0x6b6fa8,0x5a6b9a,0x7a6fa8,0x5f5a94], CORAL_COLS=[0xff5fa8,0xd2
 let H=null;
 export function openSwim(opts={}){
   if(H) closeSwim();
-  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); injectCss('oceanSwimCss','./swim.css', import.meta.url); }
+  if(!opts.noCss){
+    injectCss('zkMiniCss','../mini/mini.css', import.meta.url);
+    if(!document.getElementById('oceanSwimCss')){
+      const l=document.createElement('link'); l.id='oceanSwimCss'; l.rel='stylesheet';
+      l.href=new URL('./swim.css?v=20261130-4', import.meta.url).href; document.head.appendChild(l);
+    }
+  }
   const root=document.createElement('div'); root.id='oceanSwim'; root.className='zmini';
   root.innerHTML=`${topBar({ badge:'METERS', badgeVal:'0', badgeCls:'blue' })}
     <div class="sw-hud2 hidden"><div class="zm-pill sw-shields"></div><div class="zm-pill sw-earn"><span class="zm-coin"></span><b>+0</b></div></div>
@@ -117,6 +123,9 @@ function makeDecor(T){
   else { const m=new T.Mesh(H.G.rock, pick(H.M.rock)); const s=rand(1,2.2); m.scale.set(s,s*.7,s); m.position.y=s*.3; g.add(m); }
   return g;
 }
+/* desktop-only (matches style.css: min-width 1100px, landscape, min-height 501px) */
+function isDesk(w,h){ return w>=1100 && w>h && h>=501; }
+function deskStage(w){ const stage=Math.min(w*.82,1400), left=Math.round((w-stage)/2); return { stage, left, charX:left+Math.round(stage*.20) }; }
 function frameCam(){
   if(!H||!H.cam) return; const k=H.opts.kit, el=k.renderer.domElement; const W=el.clientWidth||innerWidth, Hh=el.clientHeight||innerHeight;
   H.cam.aspect=W/Hh; H.portrait=Hh>W; H.cam.fov=H.portrait?74:58; H.cam.updateProjectionMatrix();
@@ -320,7 +329,12 @@ function render(dt){
   tickCharBubs(dt, !!(r&&r.started&&H.screen==='run'));
   if(H.key){ H.key.position.set(H.px+5, 14, H.pz+9); H.key.target.position.set(H.px, 0, H.pz-3); H.key.target.updateMatrixWorld(); }
   const c=H.cam, menu=H.screen==='menu';
-  if(menu){ c.position.set(0, 2.1, H.pz+(H.portrait?6.6:5.2)); c.lookAt(H.portrait?0:1.7, H.portrait?.35:1.15, H.pz); }
-  else { const back=H.portrait?7.4:6.2, up=H.portrait?4.4:3.4; c.position.set(H.px*.55, up+H.py*.3, H.pz+back); c.lookAt(H.px*.55, 1.1, H.pz-7); }
+  if(menu){ const el=k.renderer.domElement, W=el.clientWidth||innerWidth, Hh=el.clientHeight||innerHeight, desk=!H.portrait && isDesk(W,Hh);
+    c.position.set(0, 2.1, H.pz+(H.portrait?6.6:(desk?5.8:5.2))); c.lookAt(H.portrait?0:(desk?0:1.7), H.portrait?.35:1.15, H.pz);
+    if(desk){ const st=deskStage(W); c.setViewOffset(W, Hh, W*.5-st.charX, Hh*.5-Hh*.52, W, Hh); }
+    else if(c.clearViewOffset) c.clearViewOffset();
+    c.updateProjectionMatrix(); }
+  else { if(c.clearViewOffset) c.clearViewOffset();
+    const back=H.portrait?7.4:6.2, up=H.portrait?4.4:3.4; c.position.set(H.px*.55, up+H.py*.3, H.pz+back); c.lookAt(H.px*.55, 1.1, H.pz-7); c.updateProjectionMatrix(); }
   try{ k.renderer.render(H.scene, c); }catch(e){ if(!H._warned){ H._warned=true; console.warn('swim render', e); } }
 }
