@@ -1,6 +1,8 @@
 /* Last Ball Standing — ZKIDZ mini game. Roster friends bounce in a glowing ocean ring
- * as round portrait balls. Each trails a fan of colored strings; crossing a string cuts it,
- * and a friend POPS OUT when they have none left. Tap a favorite to cheer before the round.
+ * as round portrait balls. Each trails a fan of colored strings. Crossing an opponent's fan
+ * cuts exactly one string per pass; a ball can cut that same fan again only after it fully
+ * exits (per-pair inside-fan state). A friend POPS OUT when they have none left. Tap a
+ * favorite to cheer before the round.
  *   import { openBallSim } from './ballsim/ballsim.js';
  *   openBallSim({ ECO, S, save, artUrl, chars, kit, sfxOn, onWin, onExit });
  * Economy APPROVED by Zander: 8 starfish for a finish, +12 if the favorite lasts,
@@ -10,10 +12,33 @@
 import { INK, FONT, clamp, rand, hex, firstName, esc, injectCss, loadSave, writeSave, makeSfx, creditStarfish, payHtml, chestHtml, showModal, hideModal, toast, confetti, charMap, badge } from '../mini/mini.js?v=20261124-3';
 
 export const BS_COUNT = 10;          // balls per round (within the 8–12 range)
-export const BS_STRINGS = 12;        // rays in each trailing fan
-export const BS_SPREAD = 0.95;       // fan width in radians (~54°)
-export const BS_SPEED = 0.48;        // arena-radii per second
-export const BS_GRACE = 0.85;        // seconds after GO before cuts count
+export const BS_STRINGS = 24;        // rays in each trailing fan
+export const BS_SPREAD = 1.00;       // fan width in radians (~57°)
+export const BS_SPEED = 0.30;        // arena-radii per second
+export const BS_SPEED_JITTER = 0.28; // kick speed spread (± fraction)
+export const BS_HEADING_JITTER = 0.55;// kick heading spread (radians)
+export const BS_GRACE = 2.0;         // seconds after GO before cuts count
+export const BS_RING = 0.58;         // start ring radius (arena units)
+export const BS_RADIUS = 0.086;      // ball radius (arena units)
+export const BS_WALL = 0.995;        // bounce wall (arena units)
+export const BS_AIM_FAST = 10.8;     // aim lerp rate per second when moving
+export const BS_AIM_SLOW = 4.8;      // aim lerp rate per second when nearly still
+export const BS_STEP = 1/60;         // fixed physics step (frame-rate independent)
+export const BS_FAN_EXIT_PAD = 0.14; // extra angular clearance to fully exit a fan
+// Late-game ramps: if the live count is stuck, shrink the wall and raise speed.
+// A hard cap then pops the weakest (fewest strings, then lower id).
+export const BS_DUEL_START = 4;      // 2 balls: start ramp after this many stuck seconds
+export const BS_DUEL_MAX = 18;       // 2 balls: hard cap (final duel target ≤ 18 s)
+export const BS_DUEL_SPEED = 2.4;
+export const BS_DUEL_SHRINK = 0.58;
+export const BS_THIN_START = 6;
+export const BS_THIN_MAX = 16;
+export const BS_THIN_SPEED = 1.7;
+export const BS_THIN_SHRINK = 0.62;
+export const BS_MID_START = 14;
+export const BS_MID_MAX = 24;
+export const BS_MID_SPEED = 1.35;
+export const BS_MID_SHRINK = 0.75;
 export const BS_FINISH = 8;          // starfish for finishing a round (APPROVED by Zander)
 export const BS_FAV_BONUS = 12;      // extra if the kid's favorite lasted (APPROVED by Zander)
 export const BS_WIN_MIN_SECONDS = 20;// Play-chest win only if the fight lasted >= 20 s (APPROVED by Zander)
@@ -56,7 +81,7 @@ export function openBallSim(opts={}){
   H.raf=requestAnimationFrame(loop);
   window.__ballSim={ _owned:true, get H(){ return H; }, newRound, pickFav, startFight, posePick, poseBattle, poseWin, bsPayout, finish,
     ready:()=>!!(H && H.roster.length && H.roster.every(id=>H.ballsSpr.has(id))),
-    consts:{ BS_COUNT, BS_STRINGS, BS_SPREAD, BS_SPEED, BS_GRACE, BAKE_MAX, BS_FINISH, BS_FAV_BONUS, BS_WIN_MIN_SECONDS } };
+    consts:{ BS_COUNT, BS_STRINGS, BS_SPREAD, BS_SPEED, BS_SPEED_JITTER, BS_HEADING_JITTER, BS_GRACE, BS_RING, BS_RADIUS, BS_WALL, BS_AIM_FAST, BS_AIM_SLOW, BS_STEP, BS_FAN_EXIT_PAD, BS_DUEL_START, BS_DUEL_MAX, BS_DUEL_SPEED, BS_DUEL_SHRINK, BS_THIN_START, BS_THIN_MAX, BS_THIN_SPEED, BS_THIN_SHRINK, BS_MID_START, BS_MID_MAX, BS_MID_SPEED, BS_MID_SHRINK, BAKE_MAX, BS_FINISH, BS_FAV_BONUS, BS_WIN_MIN_SECONDS } };
   return { close:closeBallSim };
 }
 export function closeBallSim(){
@@ -275,6 +300,7 @@ function pickRoster(prefer){
 function newRound(first){
   hideModal(H.root);
   H.fav=null; H.callout=null; H.balls=[]; H.fx=[]; H.ghosts=[]; H.frozen=false; H.fightT=0; H.paid=false;
+  resetFightClock();
   H.roster=pickRoster();
   H.bakeQ=H.roster.filter(id=>!H.ballsSpr.has(id));
   H.screen='load'; H.t=0;
@@ -287,16 +313,34 @@ function toPick(){
 function placeRing(ids, parked){
   const n=ids.length, out=[];
   for(let i=0;i<n;i++){
-    const a=-Math.PI/2+i*Math.PI*2/n, ring=.58, ch=H.cmap[ids[i]]||{ id:ids[i], color:0x4aa3df, name:ids[i] };
-    const spd=parked?0:BS_SPEED*(0.92+Math.random()*0.16);
+    const a=-Math.PI/2+i*Math.PI*2/n, ring=BS_RING, ch=H.cmap[ids[i]]||{ id:ids[i], color:0x4aa3df, name:ids[i] };
     out.push({
       id:ids[i], ch, name:firstName(ch), col:hex(ch.color),
       x:Math.cos(a)*ring, y:Math.sin(a)*ring,
-      vx:parked?0: -Math.sin(a)*spd, vy:parked?0: Math.cos(a)*spd,
-      r:0.086, aim:a, strings:makeStrings(), live:true, popT:0, cutCd:0
+      vx:0, vy:0,
+      r:BS_RADIUS, aim:a, strings:makeStrings(), live:true, popT:0, cutCd:0
     });
   }
+  if(!parked) kickBalls(out);
   return out;
+}
+function kickBalls(balls){
+  const list=balls||(H&&H.balls)||[];
+  for(const b of list){
+    const a=Math.atan2(b.y,b.x)+(Math.random()-0.5)*2*BS_HEADING_JITTER;
+    const spd=BS_SPEED*(1-BS_SPEED_JITTER+Math.random()*2*BS_SPEED_JITTER);
+    b.vx=-Math.sin(a)*spd; b.vy=Math.cos(a)*spd;
+  }
+}
+function resetFightClock(){
+  if(!H) return;
+  H.inside=Object.create(null);
+  H.acc=0;
+  H.arenaWall=BS_WALL;
+  H.spdMul=1;
+  H.stuckT=0;
+  H.lastLeft=(H.balls&&H.balls.length)||BS_COUNT;
+  H.fightT=0;
 }
 function makeStrings(){
   const s=[];
@@ -327,11 +371,12 @@ function startFight(){
 /* ================= physics + strings ================= */
 function liveBalls(){ return H.balls.filter(b=>b.live); }
 function stringCount(b){ return b.strings.reduce((n,s)=>n+(s.live?1:0),0); }
-function aimOf(b){
+function aimOf(b, dt){
   const sp=Math.hypot(b.vx,b.vy);
   const want=sp>.04 ? Math.atan2(-b.vy,-b.vx) : Math.atan2(b.y,b.x);
   let d=want-b.aim; while(d>Math.PI) d-=Math.PI*2; while(d<-Math.PI) d+=Math.PI*2;
-  b.aim+=d*(sp>.04?0.18:0.08);
+  const k=sp>.04?BS_AIM_FAST:BS_AIM_SLOW;
+  b.aim+=d*Math.min(1, k*dt);
   return b.aim;
 }
 function rayEnd(x,y,ang,R){
@@ -346,21 +391,49 @@ function distSeg(px,py,x1,y1,x2,y2){
   const x=x1+dx*t, y=y1+dy*t;
   return Math.hypot(px-x,py-y);
 }
-function stepPhysics(dt){
+function tickFight(dt){
+  if(!H || H.frozen || H.screen!=='play') return;
+  const left=liveBalls().length;
+  if(left!==H.lastLeft){ H.lastLeft=left; H.stuckT=0; }
+  H.stuckT=(H.stuckT||0)+dt;
+  let wall=BS_WALL, spdMul=1, rStart=1e9, rMax=1e9, rSpd=1, rSh=1;
+  if(left<=2){ rStart=BS_DUEL_START; rMax=BS_DUEL_MAX; rSpd=BS_DUEL_SPEED; rSh=BS_DUEL_SHRINK; }
+  else if(left<=4){ rStart=BS_THIN_START; rMax=BS_THIN_MAX; rSpd=BS_THIN_SPEED; rSh=BS_THIN_SHRINK; }
+  else if(left<=6){ rStart=BS_MID_START; rMax=BS_MID_MAX; rSpd=BS_MID_SPEED; rSh=BS_MID_SHRINK; }
+  const stuck=H.stuckT||0;
+  if(stuck>rStart && rStart<1e8){
+    const u=Math.max(0, Math.min(1, (stuck-rStart)/Math.max(0.01, rMax-rStart)));
+    wall=BS_WALL*(1-u*(1-rSh));
+    spdMul=1+u*(rSpd-1);
+  }
+  H.arenaWall=wall; H.spdMul=spdMul;
+  if(stuck>=rMax && rMax<1e8 && left>1){
+    const pair=liveBalls().slice().sort((a,b)=>stringCount(a)-stringCount(b)||String(a.id).localeCompare(String(b.id)));
+    popOut(pair[0]);
+    H.lastLeft=liveBalls().length; H.stuckT=0;
+    H.fightT=(H.fightT||0)+dt;
+    return;
+  }
+  stepPhysics(dt, wall, spdMul);
+  H.fightT=(H.fightT||0)+dt;
+}
+function stepPhysics(dt, wall, spdMul){
   if(H.frozen || H.screen!=='play') return;
-  const wall=0.995, list=liveBalls();
+  if(wall==null) wall=H.arenaWall??BS_WALL;
+  if(spdMul==null) spdMul=H.spdMul??1;
+  const list=liveBalls();
   for(const b of list){
-    b.x+=b.vx*dt; b.y+=b.vy*dt; b.cutCd=Math.max(0,b.cutCd-dt); aimOf(b);
+    b.x+=b.vx*dt*spdMul; b.y+=b.vy*dt*spdMul; b.cutCd=Math.max(0,b.cutCd-dt); aimOf(b, dt);
     const d=Math.hypot(b.x,b.y), lim=wall-b.r;
     if(d>lim && d>1e-6){
       const nx=b.x/d, ny=b.y/d, vn=b.vx*nx+b.vy*ny;
-      if(vn>0){ b.vx-=2*vn*nx; b.vy-=2*vn*ny; }
+      if(vn>0){ b.vx-=2*vn*nx; b.vy-=2*vn*ny; if(!H.reduceMotion) H.sfx.bounce(); }
       b.x=nx*lim; b.y=ny*lim;
-      if(!H.reduceMotion) H.sfx.bounce();
     }
   }
-  for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){
-    const a=list[i], b=list[j], dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy), min=a.r+b.r;
+  const list2=liveBalls();
+  for(let i=0;i<list2.length;i++) for(let j=i+1;j<list2.length;j++){
+    const a=list2[i], b=list2[j], dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy), min=a.r+b.r;
     if(dist<min && dist>1e-6){
       const nx=dx/dist, ny=dy/dist, ov=min-dist;
       a.x-=nx*ov/2; a.y-=ny*ov/2; b.x+=nx*ov/2; b.y+=ny*ov/2;
@@ -368,22 +441,45 @@ function stepPhysics(dt){
       a.vx+=dv*nx; a.vy+=dv*ny; b.vx-=dv*nx; b.vy-=dv*ny;
     }
   }
-  if(H.t<BS_GRACE) return;
-  // cuts: a live ball crossing another ball's live string
-  for(const owner of list){
+  // Core rule: crossing a given opponent's fan cuts exactly one string per pass.
+  // A cutter may cut that fan again only after fully exiting it (per-pair inside state).
+  // The fan is the full geometric wedge around the owner's aim, not only the remaining live rays.
+  if((H.fightT||0)<BS_GRACE) return;
+  const owners=liveBalls();
+  const inside=H.inside||(H.inside=Object.create(null));
+  const half=BS_SPREAD/2, exitPad=BS_FAN_EXIT_PAD;
+  for(const owner of owners){
     if(!owner.live) continue;
-    const aim=owner.aim;
-    for(const st of owner.strings){
-      if(!st.live) continue;
-      const ang=aim+st.off, [x2,y2]=rayEnd(owner.x, owner.y, ang, wall);
-      for(const other of list){
-        if(other===owner || !other.live) continue;
-        if(distSeg(other.x,other.y, owner.x,owner.y, x2,y2) < other.r*0.92){
-          st.live=false; owner.cutCd=0.08;
-          H.ghosts.push({ x1:owner.x, y1:owner.y, x2, y2, col:owner.col, t:0.35 });
-          if(stringCount(owner)<=0){ popOut(owner); }
-          break;
+    for(const other of owners){
+      if(other===owner || !other.live) continue;
+      const key=other.id+'>'+owner.id;
+      const dx=other.x-owner.x, dy=other.y-owner.y, dist=Math.hypot(dx,dy);
+      let inWedge=false, outWedge=true, best=null, bestD=1e9, bestEnd=null;
+      if(dist>1e-6){
+        const ang=Math.atan2(dy,dx);
+        let ad=ang-owner.aim; while(ad>Math.PI) ad-=Math.PI*2; while(ad<-Math.PI) ad+=Math.PI*2;
+        const pad=Math.asin(Math.min(1, other.r/Math.max(dist, other.r)));
+        const [ex,ey]=rayEnd(owner.x, owner.y, ang, wall);
+        const fanLen=Math.hypot(ex-owner.x, ey-owner.y);
+        const along=dist-other.r;
+        inWedge=Math.abs(ad)<=half+pad && along<=fanLen+other.r*0.05;
+        outWedge=Math.abs(ad)>half+pad+exitPad || along>fanLen+other.r*0.3;
+      } else { inWedge=true; outWedge=false; }
+      for(const st of owner.strings){
+        if(!st.live) continue;
+        const [x2,y2]=rayEnd(owner.x, owner.y, owner.aim+st.off, wall);
+        const d=distSeg(other.x,other.y, owner.x,owner.y, x2,y2);
+        if(d<bestD){ best=st; bestD=d; bestEnd=[x2,y2]; }
+      }
+      if(inWedge && !inside[key]){
+        inside[key]=true;
+        if(best){
+          best.live=false;
+          if(bestEnd) H.ghosts.push({ x1:owner.x, y1:owner.y, x2:bestEnd[0], y2:bestEnd[1], col:owner.col, t:0.35 });
+          if(stringCount(owner)<=0) popOut(owner);
         }
+      } else if(outWedge){
+        inside[key]=false;
       }
     }
   }
@@ -478,16 +574,20 @@ function loop(now){
   if(H.screen==='go'){
     const n=Math.ceil(3-H.t);
     if(H.t>=3){
-      H.screen='play'; H.t=0; H.fightT=0; H.paid=false;
-      // give them a starting kick
-      for(const b of H.balls){
-        const a=Math.atan2(b.y,b.x), spd=BS_SPEED*(0.92+Math.random()*0.16);
-        b.vx=-Math.sin(a)*spd; b.vy=Math.cos(a)*spd;
-      }
+      H.screen='play'; H.t=0; H.paid=false;
+      resetFightClock();
+      kickBalls();
       H.sfx.ding(4);
     } else if(n<=3 && (H._lastGo|0)!==n){ H._lastGo=n; if(n>0 && n<3) H.sfx.ding(3-n); }
   }
-  if(H.screen==='play'){ H.fightT=(H.fightT||0)+dt; stepPhysics(dt); }
+  if(H.screen==='play' && !H.frozen){
+    H.acc=(H.acc||0)+dt;
+    if(H.acc>BS_STEP*8) H.acc=BS_STEP*8;
+    while(H.acc>=BS_STEP && H.screen==='play' && !H.frozen){
+      H.acc-=BS_STEP;
+      tickFight(BS_STEP);
+    }
+  }
   // fx
   for(const p of H.fx){ p.t+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.98; p.vy*=0.98; }
   H.fx=H.fx.filter(p=>p.t<p.life);
@@ -511,10 +611,14 @@ function draw(){
   drawBalls(ctx, L);
   drawHud(ctx,w,h,L);
 }
+function arenaR(L){
+  return L.R * ((H && H.arenaWall!=null ? H.arenaWall : BS_WALL)/BS_WALL);
+}
 function drawArena(ctx,L){
+  const R=arenaR(L);
   ctx.save();
-  ctx.beginPath(); ctx.arc(L.cx,L.cy,L.R,0,7); ctx.clip();
-  const ocean=ctx.createRadialGradient(L.cx, L.cy-L.R*0.15, L.R*0.05, L.cx, L.cy, L.R);
+  ctx.beginPath(); ctx.arc(L.cx,L.cy,R,0,7); ctx.clip();
+  const ocean=ctx.createRadialGradient(L.cx, L.cy-R*0.15, R*0.05, L.cx, L.cy, R);
   ocean.addColorStop(0,'#1b6ebd'); ocean.addColorStop(.55,'#0b3a80'); ocean.addColorStop(1,'#06102a');
   ctx.fillStyle=ocean; ctx.fill();
   // soft rays
@@ -524,28 +628,28 @@ function drawArena(ctx,L){
     const a=t*0.12+i*Math.PI/4;
     ctx.fillStyle='#9fd8ff';
     ctx.beginPath(); ctx.moveTo(L.cx,L.cy);
-    ctx.arc(L.cx,L.cy,L.R, a, a+0.18); ctx.closePath(); ctx.fill();
+    ctx.arc(L.cx,L.cy,R, a, a+0.18); ctx.closePath(); ctx.fill();
   }
   ctx.globalAlpha=1;
   // a few bubbles
   ctx.globalAlpha=.35;
   for(let i=0;i<8;i++){
-    const bx=L.cx+Math.sin(t*0.4+i*1.7)*L.R*0.55, by=L.cy+((i*37+t*18)%(L.R*2))-L.R;
+    const bx=L.cx+Math.sin(t*0.4+i*1.7)*R*0.55, by=L.cy+((i*37+t*18)%(R*2))-R;
     ctx.beginPath(); ctx.arc(bx,by, 3+(i%3)*2, 0,7); ctx.strokeStyle='rgba(255,255,255,.7)'; ctx.lineWidth=1.4; ctx.stroke();
   }
   ctx.restore();
   // ring glow
   ctx.save();
   ctx.shadowColor='#9be7ff'; ctx.shadowBlur=H.reduceMotion?8:18;
-  ctx.beginPath(); ctx.arc(L.cx,L.cy,L.R,0,7);
-  ctx.strokeStyle='#e8fbff'; ctx.lineWidth=Math.max(4, L.R*0.022); ctx.stroke();
+  ctx.beginPath(); ctx.arc(L.cx,L.cy,R,0,7);
+  ctx.strokeStyle='#e8fbff'; ctx.lineWidth=Math.max(4, R*0.022); ctx.stroke();
   ctx.shadowBlur=0;
-  ctx.beginPath(); ctx.arc(L.cx,L.cy,L.R,0,7);
-  ctx.strokeStyle=INK; ctx.lineWidth=Math.max(2, L.R*0.01); ctx.stroke();
+  ctx.beginPath(); ctx.arc(L.cx,L.cy,R,0,7);
+  ctx.strokeStyle=INK; ctx.lineWidth=Math.max(2, R*0.01); ctx.stroke();
   ctx.restore();
 }
 function drawStrings(ctx,L){
-  const wall=0.995;
+  const wall=H.arenaWall!=null?H.arenaWall:BS_WALL;
   // fading cut remnants
   for(const g of H.ghosts){
     const a=clamp(g.t/0.35,0,1), [x1,y1]=toS(g.x1,g.y1), [x2,y2]=toS(g.x2,g.y2);
@@ -655,6 +759,7 @@ function posePick(opts={}){
   ensureBakes(H.roster);
   H.bakeQ=[]; H.fav=opts.fav||null; H.callout=null; H.fx=[]; H.ghosts=[]; H.frozen=true;
   H.balls=placeRing(H.roster, true); H.screen='pick'; H.t=1;
+  H.arenaWall=BS_WALL; H.spdMul=1; H.inside=Object.create(null); H.acc=0;
 }
 function poseBattle(opts={}){
   fit();
@@ -663,6 +768,7 @@ function poseBattle(opts={}){
   if(opts.ids && opts.ids.length) H.roster=pickRoster(opts.ids);
   ensureBakes(H.roster);
   H.bakeQ=[]; H.fav=opts.fav||H.roster[0]; H.frozen=true; H.screen='play'; H.t=4;
+  H.arenaWall=opts.wall!=null?+opts.wall:BS_WALL; H.spdMul=1; H.inside=Object.create(null); H.acc=0;
   const src=opts.balls||[];
   if(src.length){
     H.balls=placeRing(H.roster, true);
