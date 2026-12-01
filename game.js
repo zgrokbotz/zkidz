@@ -8,7 +8,7 @@ import { openHideSeek } from './hide/hide-seek.js?v=20261124-3';
 import { openSpeller } from './speller/speller.js?v=20261130-4';
 import { openSwim } from './swim/swim.js?v=20261130-4';
 import { openBubble } from './bubble/bubble.js?v=20261124-7';
-import { openBallSim } from './ballsim/ballsim.js?v=20261130-2';
+import { openBallSim } from './ballsim/ballsim.js?v=20261130-5';
 import { syncLobbyChar, initLobbyChest } from './lobbyanim/lobbyanim.js?v=20261130-3';
 import { buildOllieV2, installOllieV2, setOllieVariant, OLLIE_PROFILES } from './ollie-v2.js?v=20261128-3';
 import { animateChar, triggerAnim } from './zkidz-anim.js?v=20261130-3';
@@ -1331,7 +1331,7 @@ function refreshPicker(){ const m=S.mode, el=$('#lvlPick'); const show = m==='ma
   $('#lvlDown').classList.toggle('off', cur<=1); $('#lvlUp').classList.toggle('off', cur>=mx); el.classList.toggle('replay', cur<mx); }
 function stepPick(d){ const m=S.mode; if(m!=='maze'&&m!=='cards') return; const nv=Math.max(1, Math.min(pickMax(m), pickCur(m)+d)); if(nv===pickCur(m)){ SFX.miss(); if(d>0) toast(`Finish ${m==='maze'?'Level':'Round'} ${pickMax(m)} to unlock the next one! 🔓`); return; } PICK[m]=nv; SFX.click(); refreshLobby(); }
 $('#lvlDown').onclick=()=>stepPick(-1); $('#lvlUp').onclick=()=>stepPick(1);
-function refreshLobby(){ refreshCoins(); $$('.mode').forEach(b=>b.classList.toggle('sel', b.dataset.mode===S.mode)); refreshPicker(); $('#playSub').textContent = S.mode==='maze'?`Maze · Level ${pickCur('maze')}`:S.mode==='race'?'Race · beat the clock':S.mode==='sort'?'Reef Sort · match the friends':S.mode==='dash'?'Reef Diner · serve your friends':S.mode==='hide'?'Hide & Seek · find friends':S.mode==='speller'?'Ocean Speller · pop the letters':S.mode==='swim'?'Endless Swimmer · how far can you go?':S.mode==='bubble'?'Bubble Pop · match the colors':S.mode==='ballsim'?'Last Ball Standing · cheer for a friend':`Match Cards · Round ${pickCur('cards')}`; $('.avatar').innerHTML=`<img src="${artUrl(S.selChar||'ollie')}" alt="${(CMAP[S.selChar]||CMAP.ollie).name.split(' the ')[0]}">`; refreshProgress(); }
+function refreshLobby(){ refreshCoins(); $$('.mode').forEach(b=>b.classList.toggle('sel', b.dataset.mode===S.mode)); refreshPicker(); $('#playSub').textContent = S.mode==='maze'?`Maze · Level ${pickCur('maze')}`:S.mode==='race'?'Race · beat the clock':S.mode==='sort'?'Reef Sort · match the friends':S.mode==='dash'?'Reef Diner · serve your friends':S.mode==='hide'?'Hide & Seek · find friends':S.mode==='speller'?'Ocean Speller · pop the letters':S.mode==='swim'?'Endless Swimmer · how far can you go?':S.mode==='bubble'?'Bubble Pop · match the colors':S.mode==='ballsim'?'Last Ball · cheer for a friend':`Match Cards · Round ${pickCur('cards')}`; $('.avatar').innerHTML=`<img src="${artUrl(S.selChar||'ollie')}" alt="${(CMAP[S.selChar]||CMAP.ollie).name.split(' the ')[0]}">`; refreshProgress(); }
 /* economy v2 lobby progress (sits next to #playRow; does not touch it) */
 function refreshProgress(){ const el=$('#lobbyProg'); if(!el) return; const L=ECO.lobbyProgress(S);
   $('#lpChestLbl').innerHTML=`Chest in <b>${L.winsTowardChest}/${L.winsNeeded}</b> games`; $$('#lpChestBar i').forEach((x,i)=>x.classList.toggle('on', i<L.winsTowardChest));
