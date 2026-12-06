@@ -9,6 +9,7 @@ import { openSpeller } from './speller/speller.js?v=20261130-4';
 import { openSwim } from './swim/swim.js?v=20261130-4';
 import { openBubble } from './bubble/bubble.js?v=20261124-7';
 import { openBallSim } from './ballsim/ballsim.js?v=20261130-5';
+import { renderCollection, closeTcgZoom, TCG_CARDS, TCG_BY_ID, migrateTcgCards, canonicalCardId } from './collection/collection.js?v=20261206-5';
 import { syncLobbyChar, initLobbyChest } from './lobbyanim/lobbyanim.js?v=20261130-3';
 import { buildOllieV2, installOllieV2, setOllieVariant, OLLIE_PROFILES } from './ollie-v2.js?v=20261128-3';
 import { animateChar, triggerAnim } from './zkidz-anim.js?v=20261130-3';
@@ -147,13 +148,17 @@ const SAMPLE_LOOKS = [
 
 /* ===================== SAVE ===================== */
 const SAVE_KEY = 'zkidz_save_v1';
-const defaultSave = () => ({ name:'PlayerOne', coins:200, owned:[], chars:['ollie'], selChar:'ollie', equipped:{}, level:1, bestLevel:0, raceTimes:[], ghost:null, cardsRound:1, chestsOpened:0, mode:'maze', music:true });
+const defaultSave = () => ({ name:'PlayerOne', coins:200, owned:[], chars:['ollie'], selChar:'ollie', equipped:{}, level:1, bestLevel:0, raceTimes:[], ghost:null, cardsRound:1, tcgCards:[], chestsOpened:0, mode:'maze', music:true });
 let S;
 try { S = Object.assign(defaultSave(), JSON.parse(localStorage.getItem(SAVE_KEY)||'{}')); } catch(e){ S = defaultSave(); }
 const WAS_V1 = S.econ===1; // existing v1 player → one-time Cosmic notice (economy v2)
-ECO.initEconomy(ITEMS, CHARS); ECO.migrateSave(S); const HELLO_TODAY = ECO.ensureDay(S);
+ECO.initEconomy(ITEMS, CHARS); ECO.migrateSave(S); if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; else { const m=migrateTcgCards(S.tcgCards); if(m.length!==S.tcgCards.length || m.some((id,i)=>id!==S.tcgCards[i])){ S.tcgCards=m; try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} } } const HELLO_TODAY = ECO.ensureDay(S);
 if(!WAS_V1) S.cosmicNoticeSeen=true; // new players start on v2, nothing to explain
 function save(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} refreshCoins(); }
+/* TCG / collectible cards (Zharacters Game Edition). No earn rates here — Zokenomics calls grantCard(id). */
+function cardsOwned(){ if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; return S.tcgCards.slice(); }
+function grantCard(id){ id=canonicalCardId(id); if(!TCG_BY_ID[id]) return false; if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; if(S.tcgCards.includes(id)) return false; S.tcgCards.push(id); save(); return true; }
+
 
 /* ===================== SAFARI COMPAT ===================== */
 (function(){ const P=typeof CanvasRenderingContext2D!=='undefined' && CanvasRenderingContext2D.prototype; if(!P||P.roundRect) return;
@@ -696,13 +701,13 @@ function setLobbyOllie(){ if(lobby.ollie) lobby.scene.remove(lobby.ollie);
   if(lobby.pedestal) lobby.scene.remove(lobby.pedestal);
   lobby.pedestal=buildPedestal({ top: shop?.28:.52 }); lobby.scene.add(lobby.pedestal);
   lobby.ollie=buildOllie(opts);
-  lobby.ollie.userData.baseY=shop?.28:.52; lobby.ollie.position.y=lobby.ollie.userData.baseY; lobby.ollie.scale.setScalar(shop?1.12:1.6); lobby.scene.add(lobby.ollie);
+  const collectP=viewOffsetMode==='collection' && innerWidth<=innerHeight; lobby.ollie.userData.baseY=shop?.28:.52; lobby.ollie.position.y=lobby.ollie.userData.baseY; lobby.ollie.scale.setScalar(shop?1.12:collectP?1.28:1.6); lobby.scene.add(lobby.ollie);
   addBlobShadow(lobby.ollie); captureLobbyRestBox(); invalidateLobbyFrame(); triggerAnim(lobby.ollie, 'wave'); try{ syncLobbyChar(miniKit(), S); }catch(e){ console.warn('lobby char button', e); } }
 let viewOffsetMode=null;
 let shopTryOn=null; // {kind:'item',id} | {kind:'char',id} | {kind:'look',name,char,eq}
 function shopChar(){ if(shopTryOn && shopTryOn.kind==='char' && isPlayable(shopTryOn.id)) return shopTryOn.id; return S.selChar; }
 function shopEq(){ if(shopTryOn && shopTryOn.kind==='look') return { ...(shopTryOn.eq||{}) }; const eq={ ...(S.equipped||{}) }; if(shopTryOn && shopTryOn.kind==='item'){ const it=IMAP[shopTryOn.id]; if(it) eq[it.slot]=it.id; } return eq; }
-function updateViewOffset(){ const w=innerWidth,h=innerHeight; if(viewOffsetMode==='closet') camera.setViewOffset(w,h,w*.3,0,w,h); else if(viewOffsetMode==='shop'){ const left=w>=900 && h>430 ? (w>=1100 && h>=640?0.24:0.25) : 0.22; camera.setViewOffset(w,h,w*(0.50-left*0.48),h*.08,w,h); } else camera.clearViewOffset(); }
+function updateViewOffset(){ const w=innerWidth,h=innerHeight; if(viewOffsetMode==='closet') camera.setViewOffset(w,h,w*.3,0,w,h); else if(viewOffsetMode==='shop'){ const left=w>=900 && h>430 ? (w>=1100 && h>=640?0.24:0.25) : 0.22; camera.setViewOffset(w,h,w*(0.50-left*0.48),h*.08,w,h); } else if(viewOffsetMode==='collection'){ if(h>=w) camera.setViewOffset(w,h,0,Math.round(h*0.20),w,h); else camera.setViewOffset(w,h,Math.round(w*0.28),0,w,h); } else camera.clearViewOffset(); }
 
 /* ===================== GAME STATE ===================== */
 const G = { mode:null, scene:null, player:null, yaw:0, pitch:.9, camDist:9.5, vel:new THREE.Vector3(), coins:[], collected:0, time:0, running:false, paused:false, dashT:0, dashCd:0, jellies:[], weeds:[] };
@@ -1285,6 +1290,7 @@ function frameLobbyCamera(){
 function applyLobbyCamera(){
   const portrait=innerWidth<innerHeight;
   if(window.__lobbyCam){ camera.position.fromArray(window.__lobbyCam[0]); camera.lookAt(...window.__lobbyCam[1]); return; }
+  if(viewOffsetMode==='collection' && portrait){ camera.position.set(0, 3.55, 10.8); camera.lookAt(0, 1.45, 0); return; }
   if(viewOffsetMode){ camera.position.set(0, portrait?3.5:2.9, portrait?9:6.6); camera.lookAt(0, portrait?2.0:1.95, 0); return; }
   if(!lobbyFrame.pos || lobbyFrame.key!==lobbyFrameKey()) frameLobbyCamera();
   else { camera.position.copy(lobbyFrame.pos); camera.lookAt(...lobbyFrame.look); }
@@ -1380,12 +1386,14 @@ $('#profileBtn').onclick=async ()=>{
   S.name=res.nickname||name; save(); refreshCoins();
 };
 $$('[data-open]').forEach(b=>b.onclick=()=>{ SFX.click(); openPanel(b.dataset.open); });
-$('#panelBack').onclick=()=>{ SFX.click(); closePanel(); };
+$('#panelBack').onclick=()=>{ if(closeTcgZoom()){ SFX.click(); return; } SFX.click(); closePanel(); };
 let panelState={};
-function closePanel(){ shopTryOn=null; viewOffsetMode=null; updateViewOffset(); $('#panel').classList.remove('closet','shop'); active='lobby'; showScreen('lobby'); setLobbyOllie(); refreshLobby(); }
-function openPanel(which, sub){ panelState.which=which; if(sub) panelState.sub=sub; showScreen('panel'); const P=$('#panel'); P.classList.toggle('closet', which==='closet'); P.classList.toggle('shop', which==='shop'); viewOffsetMode = (which==='closet'||which==='shop')?which:null; updateViewOffset(); active = (which==='closet'||which==='shop')?'lobby':'none'; if(which==='closet'||which==='shop') setLobbyOllie();
-  $('#panelTitle').innerHTML = {shop:`<span class="shop-stand mini" aria-hidden="true">${SHOP_STAND}</span>SHOP`,characters:'CHARACTERS',closet:'CLOSET',leaderboard:'LEADERBOARD',chests:'CHESTS'}[which];
-  ({shop:renderShop,characters:renderChars,closet:renderCloset,leaderboard:renderLB,chests:renderChests})[which](); refreshCoins(); }
+function closePanel(){ shopTryOn=null; closeTcgZoom(); viewOffsetMode=null; updateViewOffset(); $('#panel').classList.remove('closet','shop','collection'); const n=$('#tcgStageName'); if(n) n.hidden=true; active='lobby'; showScreen('lobby'); setLobbyOllie(); refreshLobby(); }
+function openPanel(which, sub){ panelState.which=which; if(sub) panelState.sub=sub; showScreen('panel'); const P=$('#panel'); P.classList.toggle('closet', which==='closet'); P.classList.toggle('shop', which==='shop'); P.classList.toggle('collection', which==='collection'); viewOffsetMode = (which==='closet'||which==='shop'||which==='collection')?which:null; updateViewOffset(); active = viewOffsetMode?'lobby':'none'; if(viewOffsetMode) setLobbyOllie();
+  const n=$('#tcgStageName'); if(n) n.hidden = which!=='collection';
+  $('#panelTitle').innerHTML = {shop:`<span class="shop-stand mini" aria-hidden="true">${SHOP_STAND}</span>SHOP`,characters:'CHARACTERS',closet:'CLOSET',leaderboard:'LEADERBOARD',chests:'CHESTS',collection:'MY COLLECTION'}[which];
+  ({shop:renderShop,characters:renderChars,closet:renderCloset,leaderboard:renderLB,chests:renderChests,collection:renderCollect})[which](); refreshCoins(); }
+function renderCollect(){ renderCollection({ root:$('#panelBody'), S, CMAP, owned:cardsOwned(), filter:panelState.tcgFilter||'all', toast, click:()=>SFX.click(), onFilter:k=>{ panelState.tcgFilter=k; renderCollect(); } }); }
 function tabs(list, cur, cb){ return `<div class="tabs">${list.map(([k,l])=>`<button class="btn small ${k===cur?'':'blue'}" data-tab="${k}">${l}</button>`).join('')}</div>`; }
 function bindTabs(cb){ $$('#panelBody [data-tab]').forEach(b=>b.onclick=()=>{ SFX.click(); cb(b.dataset.tab); }); }
 function itemCard(it, priceHtml, extraCls=''){ const R=RMAP[it.r]; const bg = it.r==='cosmic'?'linear-gradient(160deg,#3a1a8a,#1a7fbf,#a03aa8)':`linear-gradient(160deg,${R.color},${shade(R.color)})`; return `<div class="item ${extraCls}" data-id="${it.id}" style="background:${bg}">${rarityBadge(it.r)}${iconHtml(it)}<div class="nm">${it.name}</div>${priceHtml}</div>`; }
@@ -1564,4 +1572,4 @@ try{ initLobbyChest(artUrl('chest-common')); }catch(e){} resize(); warmThumbs();
 if(HELLO_TODAY) setTimeout(()=>toast(`Hi ${S.name}! Here's ${ECO.DAILY_LOGIN_STARFISH} ${STAR} for saying hello 👋`),600);
 hookLB();
 window.__zkidzLB = LB;
-window.__zkidz = { S, G, ECO, ITEMS, CHARS, PLAYABLE, isPlayable, quitToLobby, startMaze, startRace, poseJoyFig, startCards, startSort, startDash, startHide, startSpeller, startSwim, startBubble, startBallSim, openPanel, finishMaze, renderChests, openChestModal, hideModal, showModal, setLobbyOllie, buildOllie, charScreenRect, lobbyProbe, get shopTryOn(){ return shopTryOn; }, SAMPLE_LOOKS, lookThumb, HEAVENLY_EQ, LAVA_EQ, IMAP, music:{ get key(){ return musicKey; }, get ready(){ return musicReady; }, get enabled(){ return musicEnabled(); }, get ext(){ return musicFormat(); }, get el(){ return musicA; }, vol:MUSIC_VOL, pickExt:pickAudioExt, unlock:unlockMusic, sync:syncMusic, play:playMusic, setOn:setMusicOn } };
+window.__zkidz = { S, G, ECO, ITEMS, CHARS, PLAYABLE, isPlayable, cardsOwned, grantCard, TCG_CARDS, quitToLobby, startMaze, startRace, poseJoyFig, startCards, startSort, startDash, startHide, startSpeller, startSwim, startBubble, startBallSim, openPanel, finishMaze, renderChests, openChestModal, hideModal, showModal, setLobbyOllie, buildOllie, charScreenRect, lobbyProbe, get shopTryOn(){ return shopTryOn; }, SAMPLE_LOOKS, lookThumb, HEAVENLY_EQ, LAVA_EQ, IMAP, music:{ get key(){ return musicKey; }, get ready(){ return musicReady; }, get enabled(){ return musicEnabled(); }, get ext(){ return musicFormat(); }, get el(){ return musicA; }, vol:MUSIC_VOL, pickExt:pickAudioExt, unlock:unlockMusic, sync:syncMusic, play:playMusic, setOn:setMusicOn } };

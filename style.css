@@ -573,9 +573,10 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
 .mode{min-width:0;width:100%;box-sizing:border-box;white-space:normal;line-height:1.05;text-align:center;font-size:calc(var(--u)*1.9);padding:calc(var(--u)*.3) calc(var(--u)*.5)}
 .modes > .mode:last-child{grid-column:1/-1;width:100%;justify-self:stretch}
 @media (orientation:landscape) and (max-height:500px){
-  #lobby .modes{display:grid;grid-template-columns:1fr 1fr;width:min(230px,34vw);gap:calc(var(--u)*.22);padding:calc(var(--u)*.25) calc(var(--u)*.4)}
-  #lobby .mode{min-height:44px;min-width:0;font-size:calc(var(--u)*1.55);padding:calc(var(--u)*.06) calc(var(--u)*.35)}
-  #lobby .modes > .mode:last-child{grid-column:1/-1;width:100%}
+  #lobby .modes{display:grid;grid-template-columns:1fr 1fr 1fr;width:min(310px,46vw);gap:calc(var(--u)*.18);padding:calc(var(--u)*.22) calc(var(--u)*.32)}
+  #lobby .mode{min-height:44px;min-width:0;font-size:calc(var(--u)*1.4);padding:calc(var(--u)*.04) calc(var(--u)*.25)}
+  #lobby .modes > .mode:last-child{grid-column:auto;width:100%}
+  #lobby .side{z-index:4}
 }
 @media (min-width:1500px) and (orientation:landscape) and (min-height:501px){
   .modes{grid-template-columns:1fr 1fr 1fr;width:calc(var(--u)*32)}
@@ -687,6 +688,8 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
   #lobby .sq .la-char.ready{font-size:0}
   #lobby .sq .la-char{width:clamp(44px,4.4vw,66px);height:clamp(50px,4.9vw,74px);margin:-4px 0 -6px}
   #lobby .sq .la-chest{width:clamp(52px,5.4vw,78px);height:clamp(52px,5.4vw,78px);margin:-4px 0 -6px}
+  #lobby .sq .la-card{width:clamp(36px,3.8vw,56px);height:clamp(44px,4.6vw,68px);margin:-4px 0 -6px;display:flex;align-items:center;justify-content:center}
+  #lobby .sq .la-card-svg{width:100%;height:100%;display:block}
   #lobby .la-chest .la-frame{border-radius:clamp(8px,.9vw,13px);border-width:clamp(2px,.25vw,3px);box-shadow:0 3px 0 var(--ink)}
   #lobby .la-chest .la-sp{width:clamp(14px,1.4vw,20px);height:clamp(14px,1.4vw,20px)}
   #lobby .la-chest .la-sp.s2,#lobby .la-chest .la-sp.s3{width:clamp(10px,1vw,14px);height:clamp(10px,1vw,14px)}
@@ -719,4 +722,23 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
   .chest-grid{grid-template-columns:repeat(auto-fit,minmax(min(calc(var(--u)*12.5),calc((100% - var(--u)*7)/8)),1fr))}
   .chest-grid .item .price{font-size:min(calc(var(--u)*2),1.5vw)}
   .chest-grid .item .price.locked{font-size:min(calc(var(--u)*1.6),1.2vw)}
+}
+
+#lobby .sq .la-card{display:flex;align-items:center;justify-content:center;line-height:0}
+#lobby .sq .la-card-svg{width:calc(var(--u)*4.4);height:calc(var(--u)*5.6);display:block;filter:drop-shadow(0 3px 0 var(--ink))}
+@media (orientation:portrait){
+  #lobby .sq .la-card-svg{width:clamp(28px,8vw,44px);height:clamp(36px,10vw,56px)}
+}
+
+@media (orientation:portrait){
+  #lobby #collectBtn .la-card-svg{width:clamp(20px,5.6vw,28px);height:clamp(26px,7vw,36px)}
+  #lobby #collectBtn{overflow:hidden}
+}
+@media (orientation:landscape) and (max-height:500px){
+  #lobby .side{top:calc(var(--u)*6.4);gap:calc(var(--u)*.2)}
+  #lobby .sq{max-height:50px;padding:2px 0 3px}
+  #lobby .sq span{font-size:calc(var(--u)*2.8)}
+  #lobby .sq .la-card-svg,#lobby .sq .shop-svg{width:calc(var(--u)*3.2);height:calc(var(--u)*3.6)}
+  #lobby .sq .la-chest{width:calc(var(--u)*3.6);height:calc(var(--u)*3.6);margin:-2px 0 -2px}
+  #lobby .sq .la-char{width:calc(var(--u)*3.2);height:calc(var(--u)*3.6);margin:-2px 0 -2px}
 }

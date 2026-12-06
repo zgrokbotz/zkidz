@@ -1,0 +1,100 @@
+/* ZKidz TCG collection panel — Game Edition preview */
+
+#tcgStageName[hidden]{display:none!important}
+#tcgStageName{position:absolute;left:50%;bottom:auto;z-index:4;pointer-events:none;text-align:center;
+  transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;
+  text-shadow:0 3px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink)}
+#tcgStageName b{font-size:clamp(22px,5.6vw,34px);color:#ffd52e;line-height:1}
+#tcgStageName small{font-size:clamp(12px,3.2vw,16px);color:#fff;opacity:.95}
+
+#panel.collection{background:linear-gradient(180deg,rgba(0,0,0,0) 0 48%,rgba(8,40,110,.96) 48%);pointer-events:none}
+#panel.collection>*{pointer-events:auto}
+#panel.collection .panel-head{position:absolute;left:0;right:0;top:0;z-index:5;background:transparent;padding:calc(var(--u)*1.2) calc(var(--u)*1.6);
+  pointer-events:none}
+#panel.collection .panel-head>*{pointer-events:auto}
+#panel.collection .panel-title{font-size:clamp(18px,5vw,28px);color:#ffd52e;text-shadow:0 3px 0 var(--ink)}
+#panel.collection .panel-head .pill{display:none}
+#panel.collection .btn.back{min-width:48px;min-height:48px;font-size:calc(var(--u)*2.4)}
+#panel.collection .panel-body{position:absolute;left:0;right:0;top:48%;bottom:0;margin:0;padding:calc(var(--u)*1.2) calc(var(--u)*1.8) calc(var(--u)*2);overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#tcgStageName{top:auto;bottom:calc(52% + 8px)}
+
+@media (orientation:landscape){
+  #panel.collection{background:linear-gradient(90deg,rgba(0,0,0,0) 0 40%,rgba(8,40,110,.94) 40%)}
+  #panel.collection .panel-body{position:absolute;top:0;bottom:0;left:40%;right:0;margin:0;padding:calc(var(--u)*8) calc(var(--u)*1.6) calc(var(--u)*1.6)}
+  #tcgStageName{left:20%;top:auto;bottom:max(18px, env(safe-area-inset-bottom,0px));transform:translateX(-50%)}
+  #panel.collection .panel-head{background:transparent}
+  #panel.collection .panel-title{margin-left:40%}
+}
+
+.tcg-head{display:flex;flex-direction:column;gap:calc(var(--u)*.7);margin-bottom:calc(var(--u)*1)}
+/* Hide count + filter chips while a card is zoomed so they don't peek through the overlay. */
+#panel.tcg-zoomed .tcg-head{visibility:hidden;pointer-events:none}
+.tcg-count{font-size:clamp(16px,4.4vw,22px);color:#ffe25a;text-shadow:0 2px 0 var(--ink)}
+.tcg-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;margin:0;gap:calc(var(--u)*.55)}
+.tcg-chips::-webkit-scrollbar{display:none}
+.tcg-chips .chip{flex:0 0 auto;min-height:44px;min-width:44px;font-size:clamp(14px,3.6vw,18px);padding:6px 16px;background:linear-gradient(#3a7bd5,#1e62c9)}
+.tcg-chips .chip.on{background:linear-gradient(#ffe766,#ffb000);opacity:1}
+@media (orientation:portrait){
+  .tcg-chips{gap:4px;justify-content:flex-start;flex-wrap:wrap;overflow-x:visible}
+  .tcg-chips .chip{padding:6px 8px;font-size:13px;min-width:0}
+  .tcg-chips .chip.on{transform:translateY(-1px) scale(1.03)}
+}
+
+
+.tcg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--u)*1.2);padding-bottom:calc(var(--u)*2)}
+@media (min-width:700px){ .tcg-grid{grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media (orientation:landscape) and (min-width:1100px){ .tcg-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*1.4)} }
+@media (orientation:landscape) and (max-height:500px){
+  .tcg-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*.8)}
+  #panel.collection .panel-body{padding:calc(var(--u)*7) calc(var(--u)*1.2) calc(var(--u)*1.2)}
+  .tcg-chips{flex-wrap:wrap;overflow-x:visible;gap:4px}
+  .tcg-chips .chip{padding:6px 8px;font-size:13px;min-width:0}
+}
+
+.tcg-card{position:relative;appearance:none;border:calc(var(--u)*.4) solid var(--ink);border-radius:calc(var(--u)*1.4);
+  background:linear-gradient(#2b6fd6,#1a4ea8);box-shadow:0 calc(var(--u)*.45) 0 var(--ink);
+  padding:calc(var(--u)*1.4) calc(var(--u)*.45) calc(var(--u)*.55);display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*.35);
+  cursor:pointer;color:#fff;min-height:44px;min-width:0}
+.tcg-card:active{transform:translateY(2px);box-shadow:0 calc(var(--u)*.2) 0 var(--ink)}
+.tcg-art{position:relative;width:100%;aspect-ratio:375/525;border-radius:calc(var(--u)*1);overflow:hidden;background:rgba(8,30,70,.55)}
+.tcg-art img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.tcg-nm{font-size:clamp(11px,3vw,15px);text-shadow:0 2px 0 var(--ink);line-height:1.1;text-align:center;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcg-rar{position:absolute;top:4px;left:4px;z-index:1;font-size:clamp(9px,2.5vw,12px);padding:1px 7px;border-radius:999px;border:2px solid var(--ink);text-shadow:0 1px 0 var(--ink);letter-spacing:.02em}
+.tcg-rar.common{background:linear-gradient(#b8d4f0,#7fa4c8)}
+.tcg-rar.rare{background:linear-gradient(#e8eef6,#9aa7c2);color:#1a1a3a;text-shadow:none}
+.tcg-rar.shiny{background:linear-gradient(90deg,#ffd36a,#f48cff,#7ad7ff,#ffd36a);background-size:200% 100%;animation:tcgBadge 4s linear infinite}
+.tcg-rar.gold{background:linear-gradient(90deg,#fff4c0,#f5c542,#e0a020,#fff4c0);background-size:200% 100%;color:#3a2508;text-shadow:0 1px 0 rgba(255,255,255,.55);animation:tcgBadge 4s linear infinite}
+
+.tcg-card.lock{background:linear-gradient(#3a4a6a,#243048)}
+.tcg-card.lock .tcg-art img{filter:brightness(0) opacity(.42);transform:scale(1.02)}
+.tcg-card.lock .tcg-rar{filter:grayscale(1) brightness(.75)}
+.tcg-q{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(28px,9vw,48px);
+  color:#ffe25a;text-shadow:0 3px 0 var(--ink),2px 2px 0 var(--ink);pointer-events:none}
+.tcg-art img.tcg-missing,.tcg-zoom-img.tcg-missing{display:none}
+.tcg-art.tcg-missing-art,.tcg-zoom-stage.tcg-missing-art{position:relative;background:rgba(8,30,70,.55)}
+.tcg-zoom-stage.tcg-missing-art{aspect-ratio:375/525;width:min(78vw,420px);border-radius:18px}
+
+.tcg-empty{grid-column:1/-1;text-align:center;padding:calc(var(--u)*3) calc(var(--u)*2);font-size:clamp(16px,4vw,20px);
+  text-shadow:0 2px 0 var(--ink);background:rgba(10,30,70,.35);border-radius:16px;border:3px solid var(--ink)}
+
+/* lightbox */
+.tcg-zoom{position:absolute;inset:0;z-index:8;background:rgba(4,16,48,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:calc(var(--u)*2);gap:calc(var(--u)*1.2);pointer-events:auto}
+.tcg-zoom-x{position:absolute;top:calc(var(--u)*1.2);right:calc(var(--u)*1.4);min-width:48px;min-height:48px;border-radius:50%;
+  background:linear-gradient(#ff6b7a,#d21f3a);border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink);font-size:22px;color:#fff;z-index:2}
+.tcg-zoom-stage{position:relative;width:min(78vw,420px);max-height:min(72vh,590px);filter:drop-shadow(0 10px 0 rgba(0,0,0,.35))}
+.tcg-zoom-img{width:100%;height:auto;max-height:min(72vh,590px);object-fit:contain;display:block;border-radius:18px}
+.tcg-zoom-cap .tcg-rar{position:static;top:auto;left:auto}
+.tcg-zoom-cap{font-size:clamp(16px,4.4vw,22px);color:#fff;text-shadow:0 3px 0 var(--ink);display:flex;align-items:center;gap:10px}
+.tcg-shine{position:absolute;inset:0;border-radius:18px;pointer-events:none;overflow:hidden;
+  background:linear-gradient(115deg,transparent 28%,rgba(255,255,255,.0) 36%,rgba(255,255,255,.55) 50%,rgba(255,255,255,0) 64%,transparent 72%);
+  background-size:220% 100%;background-repeat:no-repeat;animation:tcgShine 2.8s ease-in-out infinite;mix-blend-mode:soft-light}
+.tcg-zoom.gold .tcg-shine{background:linear-gradient(115deg,transparent 28%,rgba(255,244,180,0) 36%,rgba(255,236,150,.7) 50%,rgba(255,244,180,0) 64%,transparent 72%);background-size:220% 100%;background-repeat:no-repeat}
+@keyframes tcgShine{0%{background-position:120% 0} 100%{background-position:-40% 0}}
+@keyframes tcgBadge{0%{background-position:0 0} 100%{background-position:200% 0}}
+
+@media (orientation:landscape) and (max-height:500px){
+  .tcg-zoom-stage{width:min(42vw,340px);max-height:86vh}
+  .tcg-zoom-img{max-height:86vh}
+  #tcgStageName b{font-size:clamp(18px,4.4vh,26px)}
+}
