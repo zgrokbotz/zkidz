@@ -1,7 +1,8 @@
 /* ZKidz TCG collection (Game Edition).
    Owned ids live on the shared save as S.tcgCards (not S.cards / cardsRound).
    Earning is not wired here — Zokenomics should call grantCard(id). */
-const TCG_V = '20261206-5';
+const TCG_V = '20261206-6';
+import { CRAFT_COST, variantAccess, hasNewCards, ensureDropState } from './drops.js?v=20261206-7';
 
 /* How to add a Game Edition card:
  *  1. Put a 375×525 webp at art/cards/{id}.webp
@@ -10,23 +11,30 @@ const TCG_V = '20261206-5';
  *     id must match the webp filename (no extension).
  *     char is the friend id (e.g. 'ollie', 'kelpie').
  *     rarity is one of common / rare / shiny / gold (or a new rarity id).
+ *     wave is the release wave id from TCG_WAVES. For a new wave, add { id, name, releasedAt:'YYYY-MM-DD' }
+ *     to TCG_WAVES: for 7 days half of all pulls come from it and the album shows 'New cards!'.
  * That's it. The count (x / N), the scrollable grid, friend chips, and rarity
  * chips all follow this list. No layout or other code changes.
  * If an id is renamed, map the old id in TCG_ID_ALIASES so existing saves keep the card.
  */
 export const TCG_CARDS = [
-  { id:'ollie-common',          char:'ollie', rarity:'common', name:'Ollie',        num:'001',   type:'SHORE' },
-  { id:'ollie-rare',            char:'ollie', rarity:'rare',   name:'Ollie',        num:'001',   type:'SHORE' },
-  { id:'ollie-shiny',           char:'ollie', rarity:'shiny',  name:'Ollie',        num:'001',   type:'SHORE' },
-  { id:'ollie-iceberg-closeup', char:'ollie', rarity:'gold',   name:'Snowy Ollie',  num:'001-B', type:'SHORE' },
-  { id:'hammy-common',          char:'hammy', rarity:'common', name:'Hammy',        num:'033',   type:'OCEAN' },
-  { id:'hammy-rare',            char:'hammy', rarity:'rare',   name:'Hammy',        num:'033',   type:'OCEAN' },
-  { id:'hammy-shiny',           char:'hammy', rarity:'shiny',  name:'Hammy',        num:'033',   type:'OCEAN' },
-  { id:'hammy-beach-closeup',   char:'hammy', rarity:'gold',   name:'Beach Hammy',  num:'033-B', type:'OCEAN' },
-  { id:'jelly-common',          char:'jelly', rarity:'common', name:'Jelly',        num:'010',   type:'GLOW'  },
-  { id:'jelly-rare',            char:'jelly', rarity:'rare',   name:'Jelly',        num:'010',   type:'GLOW'  },
-  { id:'jelly-shiny',           char:'jelly', rarity:'shiny',  name:'Jelly',        num:'010',   type:'GLOW'  },
-  { id:'jelly-bubble-closeup',  char:'jelly', rarity:'gold',   name:'Bubble Jelly', num:'010-B', type:'GLOW'  }
+  { id:'ollie-common',          char:'ollie', rarity:'common', name:'Ollie',        num:'001',   type:'SHORE', wave:'s1' },
+  { id:'ollie-rare',            char:'ollie', rarity:'rare',   name:'Ollie',        num:'001',   type:'SHORE', wave:'s1' },
+  { id:'ollie-shiny',           char:'ollie', rarity:'shiny',  name:'Ollie',        num:'001',   type:'SHORE', wave:'s1' },
+  { id:'ollie-iceberg-closeup', char:'ollie', rarity:'gold',   name:'Snowy Ollie',  num:'001-B', type:'SHORE', wave:'s1' },
+  { id:'hammy-common',          char:'hammy', rarity:'common', name:'Hammy',        num:'033',   type:'OCEAN', wave:'s1' },
+  { id:'hammy-rare',            char:'hammy', rarity:'rare',   name:'Hammy',        num:'033',   type:'OCEAN', wave:'s1' },
+  { id:'hammy-shiny',           char:'hammy', rarity:'shiny',  name:'Hammy',        num:'033',   type:'OCEAN', wave:'s1' },
+  { id:'hammy-beach-closeup',   char:'hammy', rarity:'gold',   name:'Beach Hammy',  num:'033-B', type:'OCEAN', wave:'s1' },
+  { id:'jelly-common',          char:'jelly', rarity:'common', name:'Jelly',        num:'010',   type:'GLOW',  wave:'s1' },
+  { id:'jelly-rare',            char:'jelly', rarity:'rare',   name:'Jelly',        num:'010',   type:'GLOW',  wave:'s1' },
+  { id:'jelly-shiny',           char:'jelly', rarity:'shiny',  name:'Jelly',        num:'010',   type:'GLOW',  wave:'s1' },
+  { id:'jelly-bubble-closeup',  char:'jelly', rarity:'gold',   name:'Bubble Jelly', num:'010-B', type:'GLOW',  wave:'s1' }
+];
+
+/* Release waves. launch:true = the starting set, never shown as 'new'. */
+export const TCG_WAVES = [
+  { id:'s1', name:'Game Edition', releasedAt:'2026-12-06', launch:true }
 ];
 
 /* Old Game Edition ids from the first preview → current ids. hammy-beach-closeup is unchanged. */
@@ -147,6 +155,7 @@ function applyFilter(filter, selChar){
 export function renderCollection(kit){
   lastKit=kit;
   const { root, S, CMAP={}, owned=[], filter='all', onFilter }=kit;
+  if(S) ensureDropState(S);
   const own=new Set(owned);
   const sel=S&&S.selChar;
   const list=applyFilter(filter, sel);
@@ -165,27 +174,42 @@ export function renderCollection(kit){
   for(const id of catalogChars()) chips.push([id, firstName(CMAP, id)]);
   for(const r of catalogRarities()) chips.push([r, rarityChipLabel(r)]);
 
-  root.innerHTML=`<div class="tcg-head"><div class="tcg-count" id="tcgCount">${esc(countLabel)}</div>
+  const glitter=S?S.glitter||0:0;
+  const done=new Set((S&&S.setsDone)||[]);
+  const fresh=hasNewCards();
+  const doneBanner = catalogChars().includes(filter) && done.has(filter)
+    ? `<div class="tcg-setdone">✨ ${esc(firstName(CMAP, filter))} set complete! ✨</div>` : '';
+  const tools = kit.drops===false ? '' : `<div class="tcg-tools"><span class="tcg-glitter" id="tcgGlitter" title="Glitter comes from duplicate cards">✨ Glitter <b>${glitter}</b></span>${fresh?'<span class="tcg-new">New cards!</span>':''}<button type="button" class="tcg-odds-btn" id="tcgOddsBtn" aria-label="Card odds for grown-ups">ⓘ Odds</button></div>`;
+
+  root.innerHTML=`<div class="tcg-head"><div class="tcg-count" id="tcgCount">${esc(countLabel)}</div>${tools}
     <div class="chips tcg-chips" role="tablist" aria-label="Filter cards">${chips.map(([k,l])=>
       `<button type="button" class="chip${k===filter?' on':''}" data-tcg-filter="${k}" role="tab" aria-selected="${k===filter}">${esc(l)}</button>`
-    ).join('')}</div></div>
+    ).join('')}</div>${doneBanner}</div>
     <div class="tcg-grid" id="tcgGrid">${list.map(c=>{
       const has=own.has(c.id);
       const lab=rarityLabel(c.rarity);
-      return `<button type="button" class="tcg-card ${has?'':'lock'}" data-tcg-id="${c.id}" aria-label="${has?esc(c.name)+' '+lab:'Locked card'}">
+      const acc = S && kit.drops!==false ? variantAccess(S, c.char) : null;
+      const ready = has && acc && ((c.rarity==='shiny' && acc.shinyPending) || (c.rarity==='gold' && acc.goldPending))
+        ? `<span class="tcg-ready">${c.rarity==='gold'?'Gold ready!':'Shiny ready!'}</span>` : '';
+      const cost=CRAFT_COST[c.rarity];
+      const craft = (!has && kit.drops!==false && cost!=null)
+        ? `<button type="button" class="tcg-craft${glitter>=cost?' can':''}" data-craft="${c.id}" aria-label="Craft ${esc(c.name)} ${lab} for ${cost} Glitter">Craft ✨${cost}</button>` : '';
+      return `<div class="tcg-cell${done.has(c.char)?' set-done':''}"><button type="button" class="tcg-card ${has?'':'lock'}" data-tcg-id="${c.id}" aria-label="${has?esc(c.name)+' '+lab:'Locked card'}">
         <span class="tcg-rar ${esc(c.rarity)}">${lab}</span>
         <span class="tcg-art"><img ${has?'':'data-'}src="${cardUrl(c.id)}" alt="" loading="eager" decoding="async" draggable="false">${has?'':`<span class="tcg-q">?</span>`}</span>
-        <span class="tcg-nm">${has?esc(c.name):'???'}</span>
-      </button>`;
+        ${ready}<span class="tcg-nm">${has?esc(c.name):'???'}</span>
+      </button>${craft}</div>`;
     }).join('')||`<div class="tcg-empty">No cards in this filter yet — more friends coming soon!</div>`}</div>`;
 
   root.querySelectorAll('[data-tcg-filter]').forEach(b=>b.onclick=()=>{ onFilter&&onFilter(b.dataset.tcgFilter); });
   root.querySelectorAll('.tcg-card').forEach(b=>b.onclick=()=>{
     const card=TCG_BY_ID[b.dataset.tcgId]; if(!card) return;
-    if(!own.has(card.id)){ kit.toast&&kit.toast('Find this card to unlock it!'); kit.click&&kit.click(); return; }
+    if(!own.has(card.id)){ kit.toast&&kit.toast(kit.drops===false?'Find this card to unlock it!':'Find it in chests or packs, or craft it with Glitter!'); kit.click&&kit.click(); return; }
     kit.click&&kit.click();
     openZoom(card, true);
   });
+  root.querySelectorAll('[data-craft]').forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); kit.onCraft&&kit.onCraft(b.dataset.craft); });
+  const ob=root.querySelector('#tcgOddsBtn'); if(ob) ob.onclick=()=>{ kit.onOdds&&kit.onOdds(); };
   root.querySelectorAll('.tcg-art img[src]').forEach(img=>bindArtFallback(img));
 }
 

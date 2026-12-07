@@ -9,7 +9,9 @@ import { openSpeller } from './speller/speller.js?v=20261130-4';
 import { openSwim } from './swim/swim.js?v=20261130-4';
 import { openBubble } from './bubble/bubble.js?v=20261124-7';
 import { openBallSim } from './ballsim/ballsim.js?v=20261130-5';
-import { renderCollection, closeTcgZoom, TCG_CARDS, TCG_BY_ID, migrateTcgCards, canonicalCardId } from './collection/collection.js?v=20261206-5';
+import { renderCollection, closeTcgZoom, TCG_CARDS, TCG_BY_ID, migrateTcgCards, canonicalCardId, cardUrl } from './collection/collection.js?v=20261206-7';
+import * as DROPS from './collection/drops.js?v=20261206-7';
+import { applyShiny, addGoldAura, addSparkles, tickVariant, removeVariantFx, goldPoseOf, hasShinySpec } from './collection/variants.js?v=20261206-7';
 import { syncLobbyChar, initLobbyChest } from './lobbyanim/lobbyanim.js?v=20261130-3';
 import { buildOllieV2, installOllieV2, setOllieVariant, OLLIE_PROFILES } from './ollie-v2.js?v=20261128-3';
 import { animateChar, triggerAnim } from './zkidz-anim.js?v=20261130-3';
@@ -152,12 +154,16 @@ const defaultSave = () => ({ name:'PlayerOne', coins:200, owned:[], chars:['olli
 let S;
 try { S = Object.assign(defaultSave(), JSON.parse(localStorage.getItem(SAVE_KEY)||'{}')); } catch(e){ S = defaultSave(); }
 const WAS_V1 = S.econ===1; // existing v1 player → one-time Cosmic notice (economy v2)
-ECO.initEconomy(ITEMS, CHARS); ECO.migrateSave(S); if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; else { const m=migrateTcgCards(S.tcgCards); if(m.length!==S.tcgCards.length || m.some((id,i)=>id!==S.tcgCards[i])){ S.tcgCards=m; try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} } } const HELLO_TODAY = ECO.ensureDay(S);
+ECO.initEconomy(ITEMS, CHARS); ECO.migrateSave(S); if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; else { const m=migrateTcgCards(S.tcgCards); if(m.length!==S.tcgCards.length || m.some((id,i)=>id!==S.tcgCards[i])){ S.tcgCards=m; try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} } } DROPS.ensureDropState(S); const FIRST_FREE = DROPS.grantFreeCommons(S); if(FIRST_FREE.length){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} } const HELLO_TODAY = ECO.ensureDay(S);
 if(!WAS_V1) S.cosmicNoticeSeen=true; // new players start on v2, nothing to explain
-function save(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} refreshCoins(); }
+function save(){ const free=DROPS.grantFreeCommons(S); try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} refreshCoins(); if(free.length) noteFreeCards(free); }
+/* Unlocking a friend gives their Common card (once). Any Shiny / Gold card already owned for them unlocks right away. */
+function noteFreeCards(list){ setTimeout(()=>{ const names=list.map(r=>TCG_BY_ID[r.id]?.name).filter(Boolean); if(names.length) toast(`🃏 New card: ${names.join(', ')} (Common)!`); for(const r of list){ const a=DROPS.variantAccess(S, r.char); if((a.shiny||a.gold) && r.char===S.selChar) pendingFlourish=true; } }, 900); }
+let pendingFlourish=false;
 /* TCG / collectible cards (Zharacters Game Edition). No earn rates here — Zokenomics calls grantCard(id). */
 function cardsOwned(){ if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; return S.tcgCards.slice(); }
-function grantCard(id){ id=canonicalCardId(id); if(!TCG_BY_ID[id]) return false; if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; if(S.tcgCards.includes(id)) return false; S.tcgCards.push(id); save(); return true; }
+function grantCard(id){ id=canonicalCardId(id); if(!TCG_BY_ID[id]) return false; if(!Array.isArray(S.tcgCards)) S.tcgCards=[]; if(S.tcgCards.includes(id)) return false; const r=DROPS.giveCard(S, id, 'grant'); save(); noteCardUnlock(r); return true; }
+function noteCardUnlock(r){ if(!r || r.dup) return; if(r.unlock && r.char===S.selChar && (S.chars||[]).includes(r.char)) pendingFlourish=true; }
 
 
 /* ===================== SAFARI COMPAT ===================== */
@@ -353,7 +359,7 @@ function softMat(color, ghost, o={}){
   const m = new THREE.MeshPhysicalMaterial({ color, roughness:o.rough??.72, metalness:0, sheen:o.sheen??.55, sheenRoughness:.7, sheenColor:new THREE.Color(color).lerp(new THREE.Color(0xffffff),.35) });
   if(ghost){ m.transparent=true; m.opacity=.4; m.depthWrite=false; } else patch(m, { rim:[o.rim??0xffe2c4, o.rimS??.28, 2.6] });
   return m; }
-const SHOP_STAND = `<svg class="shop-svg" viewBox="0 0 64 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M6 8h52l-5 16H11L6 8z" fill="#fff4d6" stroke="#16163a" stroke-width="3" stroke-linejoin="round"/><path d="M14 8l4 16h9L23 8z" fill="#ff5b6c"/><path d="M36 8l4 16h9L45 8z" fill="#ff5b6c"/><path d="M6 8h52" fill="none" stroke="#16163a" stroke-width="3"/><circle cx="14" cy="22" r="3.2" fill="#fff4d6" stroke="#16163a" stroke-width="2"/><circle cx="26" cy="22" r="3.2" fill="#ff5b6c" stroke="#16163a" stroke-width="2"/><circle cx="38" cy="22" r="3.2" fill="#fff4d6" stroke="#16163a" stroke-width="2"/><circle cx="50" cy="22" r="3.2" fill="#ff5b6c" stroke="#16163a" stroke-width="2"/><rect x="12" y="28" width="40" height="20" rx="4" fill="#e39a3a" stroke="#16163a" stroke-width="3"/><rect x="20" y="32" width="24" height="10" rx="2" fill="#7fd6ff" stroke="#16163a" stroke-width="2"/><polygon points="32,4 34.2,8.6 39.2,9 35.4,12.4 36.5,17.2 32,14.6 27.5,17.2 28.6,12.4 24.8,9 29.8,8.6" fill="#ffc94a" stroke="#16163a" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+const SHOP_STAND = `<svg class="shop-svg" viewBox="0 0 64 58" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"> <g class="shop-star"><polygon points="32,2 34.2,6.6 39.2,7 35.4,10.4 36.5,15.2 32,12.6 27.5,15.2 28.6,10.4 24.8,7 29.8,6.6" fill="#ffc94a" stroke="#16163a" stroke-width="1.6" stroke-linejoin="round"/></g> <g class="shop-awning"> <path d="M6 10h52l-5 15H11L6 10z" fill="#fff4d6" stroke="#16163a" stroke-width="3" stroke-linejoin="round"/> <path d="M14 10l4 15h9L23 10z" fill="#ff5b6c"/> <path d="M36 10l4 15h9L45 10z" fill="#ff5b6c"/> <path d="M6 10h52" fill="none" stroke="#16163a" stroke-width="3"/> <circle cx="14" cy="23" r="3.2" fill="#fff4d6" stroke="#16163a" stroke-width="2"/> <circle cx="26" cy="23" r="3.2" fill="#ff5b6c" stroke="#16163a" stroke-width="2"/> <circle cx="38" cy="23" r="3.2" fill="#fff4d6" stroke="#16163a" stroke-width="2"/> <circle cx="50" cy="23" r="3.2" fill="#ff5b6c" stroke="#16163a" stroke-width="2"/> </g> <g class="shop-sign"> <path d="M32 25v3" stroke="#16163a" stroke-width="2" stroke-linecap="round"/> <g class="shop-sign-board"> <rect x="21" y="28" width="22" height="11" rx="2" fill="#2fbf6a" stroke="#16163a" stroke-width="2"/> <text x="32" y="36.2" text-anchor="middle" font-size="6.2" font-weight="800" font-family="Trebuchet MS,Arial,sans-serif" fill="#fff8e8">OPEN</text> </g> </g> <g class="shop-counter"> <rect x="11" y="40" width="42" height="16" rx="4" fill="#e39a3a" stroke="#16163a" stroke-width="3"/> </g> <g class="shop-till"> <rect x="38" y="36" width="12" height="9" rx="1.6" fill="#ffc94a" stroke="#16163a" stroke-width="2"/> <rect x="40" y="33.5" width="8" height="4" rx="1" fill="#7fd6ff" stroke="#16163a" stroke-width="1.6"/> <circle cx="41.6" cy="41.2" r="1.1" fill="#ff5b6c" stroke="#16163a" stroke-width="1"/> <circle cx="46.4" cy="41.2" r="1.1" fill="#3ecf6e" stroke="#16163a" stroke-width="1"/> </g> </svg>`;
 const PLAYABLE = new Set(['ollie','dash','finn','bubbles','oscar','wade','pip','sunny','jelly','lulu','percy','nova','kelpie','giga','squirt','angie','bella','echo','sharkie','polly','wally','nudi','pinchy','tusk','mo','gus','zippy','puff','shelly','coco','stella','hank','inky','milo','hammy','harbor','tango','barrie','gulliver','iggy','flip','reef','sal','coral','momo','toro']);   // + batch 3 (A) + batch 4 (B) + batch 5 (C) + batch 6 (D)
 function isPlayable(id){ return PLAYABLE.has(id); }
 function flukeGroup(mat){
@@ -533,8 +539,10 @@ installAccessoriesV2({ getProfile:()=>ACTIVE_PROFILE });
 const addEquipment = wrapAddEquipment(addEquipmentOriginal, IMAP);
 installOllieV2({ CMAP, isPlayable, dressSpecies, addEquipment, getSave:()=>S, setProfile:P=>{ ACTIVE_PROFILE=P; } });
 setOllieVariant('C');
-function buildOllie(opts){ return buildOllieV2(opts); }
-function animateOllie(o, speed, dt, t){ animateChar(o, 'move', speed, dt, t); tickAccessories(o, dt, t); }
+function buildOllie(opts={}){ const o=buildOllieV2(opts); const id=opts.charId||S.selChar||'ollie'; const self = opts.self!=null ? opts.self : (opts.charId===undefined); if(self && !opts.ghost){ const L=DROPS.variantLook(S, id); if(L.shiny) applyShiny(o, id); o.userData.zkLook={ id, ...L }; } return o; }
+/* Aura + sparkle trail go on after the lobby rest box is measured so the camera framing never changes. */
+function addLookFx(o){ const L=o && o.userData.zkLook; if(!L) return; if(L.aura) addGoldAura(o, 1.5, L.id); if(L.shiny) addSparkles(o, L.id); }
+function animateOllie(o, speed, dt, t){ animateChar(o, 'move', speed, dt, t); tickAccessories(o, dt, t); tickVariant(o, dt); }
 function animateOllieLegacy(o, speed, dt, t){
   const p=o.userData.parts, rig=p.rig; o.userData.walk += dt*speed*2.6;
   const w=o.userData.walk; const target=Math.min(1,speed/4); o.userData.amt = (o.userData.amt||0) + (target-(o.userData.amt||0))*Math.min(1,dt*8); const amt=o.userData.amt;
@@ -695,14 +703,14 @@ const lobby = { scene:new THREE.Scene(), ollie:null, t:0 };
   const rays=godRays(11, 9); rays.position.set(0,0,-5); rays.userData.isRays=true; sc.add(rays); lobby.rays=rays;
   lobby.bubbles=makeBubbles(sc,70,10,10); specks(sc,250,14,9);
 })();
-function setLobbyOllie(){ if(lobby.ollie) lobby.scene.remove(lobby.ollie);
+function setLobbyOllie(){ if(lobby.ollie){ removeVariantFx(lobby.ollie); lobby.scene.remove(lobby.ollie); }
   const shop=viewOffsetMode==='shop';
-  const opts = shop ? { charId:shopChar(), equipped:shopEq() } : {};
+  const opts = shop ? { charId:shopChar(), equipped:shopEq(), self:shopChar()===S.selChar } : {};
   if(lobby.pedestal) lobby.scene.remove(lobby.pedestal);
   lobby.pedestal=buildPedestal({ top: shop?.28:.52 }); lobby.scene.add(lobby.pedestal);
   lobby.ollie=buildOllie(opts);
   const collectP=viewOffsetMode==='collection' && innerWidth<=innerHeight; lobby.ollie.userData.baseY=shop?.28:.52; lobby.ollie.position.y=lobby.ollie.userData.baseY; lobby.ollie.scale.setScalar(shop?1.12:collectP?1.28:1.6); lobby.scene.add(lobby.ollie);
-  addBlobShadow(lobby.ollie); captureLobbyRestBox(); invalidateLobbyFrame(); triggerAnim(lobby.ollie, 'wave'); try{ syncLobbyChar(miniKit(), S); }catch(e){ console.warn('lobby char button', e); } }
+  addBlobShadow(lobby.ollie); captureLobbyRestBox(); invalidateLobbyFrame(); addLookFx(lobby.ollie); const LK=lobby.ollie.userData.zkLook; lobby.poseYaw = LK && LK.pose ? -(goldPoseOf(LK.id)?.yaw||0) : 0; if(LK && LK.pose) lobby.ollie.scale.multiplyScalar(1.06); triggerAnim(lobby.ollie, pendingFlourish?'happy':'wave'); pendingFlourish=false; try{ syncLobbyChar(miniKit(), S); }catch(e){ console.warn('lobby char button', e); } }
 let viewOffsetMode=null;
 let shopTryOn=null; // {kind:'item',id} | {kind:'char',id} | {kind:'look',name,char,eq}
 function shopChar(){ if(shopTryOn && shopTryOn.kind==='char' && isPlayable(shopTryOn.id)) return shopTryOn.id; return S.selChar; }
@@ -716,7 +724,7 @@ const joy = { x:0, y:0, active:false, id:null };
 
 function disposeScene(sc){ if(!sc) return; sc.traverse(o=>{ if(o.geometry && !o.geometry.userData.shared && ![STARFISH_GEO,STAR_DOT_GEO,STAR_EYE_GEO,STAR_SMILE_GEO].includes(o.geometry)) o.geometry.dispose(); }); }
 function baseGameScene(){ disposeScene(G.scene); const sc=new THREE.Scene(); sc.background=gradientBg('#5fd0ff','#0b56a8'); sc.fog=new THREE.Fog(0x2489d4, 16, 62); G.sun=addLights(sc); G.scene=sc; G.rays=null; G.coins=[]; G.jellies=[]; G.weeds=[]; G.collected=0; G.time=0; G.dashT=0; G.dashCd=0; G.vel.set(0,0,0); G.hitCd=0; G.guide=null; G.exitDist=null; G.lostHelp=false; G.wrongT=0; G.wrongShown=false; return sc; }
-function spawnPlayer(x,z,yaw){ G.player=buildOllie(); G.player.position.set(x,0,z); G.player.rotation.y=yaw; G.yaw=yaw; G.pitch=.9; G.scene.add(G.player); }
+function spawnPlayer(x,z,yaw){ G.player=buildOllie(); G.player.position.set(x,0,z); G.player.rotation.y=yaw; G.yaw=yaw; G.pitch=.9; G.scene.add(G.player); addLookFx(G.player); }
 
 /* ---------- MAZE ---------- */
 const TILE=3.4; // wide paths so kids can see where they're going
@@ -898,7 +906,7 @@ function bindModalX(fn){ const x=$('#modalX'); if(x) x.onclick=()=>{ SFX.click()
 function openChestModal(rarity, o){
   const R=RMAP[rarity]; const bg = rarity==='cosmic'?'linear-gradient(90deg,#7b5cff,#00e5ff,#ff5fd2)':R.color; const source=o.source||'roll';
   // roll + save immediately so a reload can't lose the prize; the show below is just presentation
-  const p=ECO.rollPrize(rarity, S); save(); // economy v2: pity is moved by the caller when the chest is rolled (bought chests never move it)
+  const p=ECO.rollPrize(rarity, S); const bonusCard=DROPS.chestBonus(S, rarity, source); save(); // bonus card is ON TOP of the prize, never instead of it. economy v2: pity is moved by the caller when the chest is rolled (bought chests never move it)
   const showMs=ECO.showMs(rarity);
   const onClose = o.onClose || (()=>hideModal());
   const buttons = (o.buttons && o.buttons.length) ? o.buttons : [['Awesome!','green awesome',onClose]];
@@ -913,6 +921,7 @@ function openChestModal(rarity, o){
       let line = !p.x? '' : p.dup ? `<p>Already have it → +${p.refund} ${STAR}${p.shard?` + 1 ${R.name} shell shard 🐚 (${S.shards[rarity]}/${ECO.SHARDS_TO_CRAFT})`:' collector bonus'}</p>` : (p.kind==='item'?'<p>Wear it in the Closet!</p>':'<p>Added to your Characters!</p>');
       if(p.dup && ECO.canCraft(S,rarity)) line+=`<p class="pity">🐚 You can craft a ${R.name} prize in Chests!</p>`;
       $('#tapMsg').textContent=''; $('#prizeBox').innerHTML=`<div class="prize" style="position:relative"><div class="burst on" style="--rc:${R.color};inset:-30%"></div>${iconHtml(it)}<div class="big">${it.name}</div><span class="rbadge" style="background:${bg}">${R.name} · ${kind}</span>${line}<p class="bonusline">+${p.bonus} ${STAR} chest bonus${source!=='bought'?pityHintHtml().replace('<p class="pity">',' · <span class="pity">').replace('</p>','</span>'):''}</p></div><div class="row modal-actions">${buttons.map((b,i)=>`<button class="btn ${b[1]}" data-b="${i}">${b[0]}</button>`).join('')}</div>`;
+      if(bonusCard){ const pb=$('#prizeBox .modal-actions'); if(pb) pb.innerHTML=`<button class="btn gold card-next" id="cardNextBtn">🃏 BONUS CARD! ▶</button>`; $('#cardNextBtn').onclick=()=>{ SFX.click(); showCardReveal([bonusCard], { title:'BONUS CARD!', sub:'Extra from your chest', buttons }); }; }
       refreshCoins(); $$('#prizeBox [data-b]').forEach(el=>el.onclick=()=>{ SFX.click(); buttons[+el.dataset.b][2](); });
       bindModalX(onClose);
   };
@@ -1001,7 +1010,7 @@ function syncJoyFigChar(){
   const key=lookKey(S.selChar, S.equipped);
   if(joyFig.char && joyFig.key===key) return;
   dropJoyChar();
-  const o=buildOllie({ charId:S.selChar||'ollie', equipped:S.equipped||{} });
+  const o=buildOllie({ charId:S.selChar||'ollie', equipped:S.equipped||{}, self:true });
   o.userData.baseY=0; o.position.set(0,0,0); o.rotation.set(0,0,0);
   joyFig.scene.add(o); joyFig.char=o; joyFig.key=key;
   frameJoyFigCam();
@@ -1218,7 +1227,7 @@ function updateGame(dt, t){
   drawMinimap();
 }
 function updateLobby(dt,t){ uOcc.on.value=0;
-  const o=lobby.ollie; if(!o) return; animateChar(o,'idle',0,dt,t); tickAccessories(o, dt, t); if(!dragging) lobby.extra=(lobby.extra||0)*(1-Math.min(1,dt*1.2)); o.rotation.y = Math.sin(t*.6)*.12 + (lobby.extra||0);
+  const o=lobby.ollie; if(!o) return; animateChar(o,'idle',0,dt,t); tickAccessories(o, dt, t); tickVariant(o, dt); if(!dragging) lobby.extra=(lobby.extra||0)*(1-Math.min(1,dt*1.2)); o.rotation.y = (lobby.poseYaw? Math.sin(t*.6)*.04 + lobby.poseYaw : Math.sin(t*.6)*.12) + (lobby.extra||0);
   lobby.bubbles.userData.update(dt); lobby.rays.userData.update(t,camera);
   applyLobbyCamera();
 }
@@ -1349,7 +1358,7 @@ function startSort(){ active='none'; openReefSort({ ECO, S, save, onWin:()=>{ co
 function startDash(){ active='none'; openReefDiner({ ECO, S, save, artUrl, chars:CHARS, waiterId:S.selChar||'ollie', sfxOn:()=>S.music!==false, onWin:()=>{ try{ const loc=LB.localScores(); if(loc.diner) LB.offerSubmit('diner', loc.diner); }catch(e){} return { chest:noteWin(), wins:S.winsTowardChest, need:ECO.WINS_PER_CHEST }; }, onExit:()=>{ active='lobby'; showScreen('lobby'); setLobbyOllie(); refreshLobby(); flushChests(); } }); syncMusic('play'); }
 /* Ocean Speller (speller/): draws its 3D character into the lobby scene with this renderer (no second WebGL context). */
 function miniKit(){ return { THREE, renderer, scene:lobby.scene, animateChar, triggerAnim, tickAccessories, isPlayable,
-  buildChar:id=>buildOllie({ charId:isPlayable(id)?id:'ollie', equipped:id===S.selChar?{...(S.equipped||{})}:{} }),
+  buildChar:id=>buildOllie({ charId:isPlayable(id)?id:'ollie', equipped:id===S.selChar?{...(S.equipped||{})}:{}, self:id===S.selChar }),
   disposeChar:o=>o.traverse(m=>{ if(m.isMesh && m.geometry && !m.geometry.userData.shared && !Object.values(ollieGeos()).includes(m.geometry)) m.geometry.dispose(); }),
   hideLobbyChar:h=>{ if(lobby.ollie) lobby.ollie.visible=!h; },
   tickScene:(dt,t,cam)=>{ lobby.bubbles.userData.update(dt); lobby.rays.userData.update(t,cam); }, setupVisionScene, sandMaterial }; }
@@ -1393,7 +1402,84 @@ function openPanel(which, sub){ panelState.which=which; if(sub) panelState.sub=s
   const n=$('#tcgStageName'); if(n) n.hidden = which!=='collection';
   $('#panelTitle').innerHTML = {shop:`<span class="shop-stand mini" aria-hidden="true">${SHOP_STAND}</span>SHOP`,characters:'CHARACTERS',closet:'CLOSET',leaderboard:'LEADERBOARD',chests:'CHESTS',collection:'MY COLLECTION'}[which];
   ({shop:renderShop,characters:renderChars,closet:renderCloset,leaderboard:renderLB,chests:renderChests,collection:renderCollect})[which](); refreshCoins(); }
-function renderCollect(){ renderCollection({ root:$('#panelBody'), S, CMAP, owned:cardsOwned(), filter:panelState.tcgFilter||'all', toast, click:()=>SFX.click(), onFilter:k=>{ panelState.tcgFilter=k; renderCollect(); } }); }
+/* ===================== CARD DROPS (preview) ===================== */
+const TIER_LABEL={ common:'Common', rare:'Rare', shiny:'Shiny', gold:'Gold' };
+function cardTile(r, i){ const c=TCG_BY_ID[r.id]; if(!c) return '';
+  const extra = r.dup ? `<div class="cr-note">Already have it → +${r.glitter} ✨ Glitter</div>`
+    : r.unlock && !(S.chars||[]).includes(r.char) ? `<div class="cr-note ready">${r.unlock==='gold'?'Gold':'Shiny'} ready! Unlock ${CMAP[r.char]?.name.split(' the ')[0]||'this friend'} to use it.</div>`
+    : r.unlock==='shiny' ? `<div class="cr-note ready">✨ Shiny look unlocked! Turn it on in the Closet.</div>`
+    : r.unlock==='gold' ? `<div class="cr-note ready">👑 Gold aura + pose unlocked! See the Closet.</div>` : `<div class="cr-note">New card!</div>`;
+  const set = r.setDone ? `<div class="cr-set">✨ ${CMAP[r.setDone]?.name.split(' the ')[0]} set complete! +${r.setBonus} ${STAR}</div>` : '';
+  return `<div class="card-reveal-item ${c.rarity}${r.dup?' dup':''}" style="--d:${i*0.28}s"><div class="cr-flip"><div class="cr-back"></div><div class="cr-front"><img src="${cardUrl(c.id)}" alt="${c.name} ${TIER_LABEL[c.rarity]}">${(c.rarity==='shiny'||c.rarity==='gold')?'<i class="tcg-shine"></i>':''}</div></div><span class="tcg-rar ${c.rarity}">${TIER_LABEL[c.rarity].toUpperCase()}</span><div class="cr-name">${c.name}</div>${extra}${set}</div>`; }
+function showCardReveal(results, o={}){
+  results=(results||[]).filter(Boolean); if(!results.length){ (o.after||hideModal)(); return; }
+  const best=results.reduce((a,r)=>Math.max(a, DROPS.TIERS.indexOf(r.tier)),0);
+  const buttons = (o.buttons && o.buttons.length) ? o.buttons : [['Awesome!','green awesome', o.after||(()=>{ hideModal(); refreshPanel(); })]];
+  showModal(`<h2>${o.title||'NEW CARDS!'}</h2>${o.sub?`<p class="cr-sub">${o.sub}</p>`:''}<div class="card-reveal n${results.length}">${results.map(cardTile).join('')}</div><p class="cr-glitter">✨ Glitter: <b>${S.glitter}</b></p>`, buttons, { onClose:buttons[0][2] });
+  SFX.chest(best>=2?5:best+1); confetti(best>=3?'#ffd52e':best===2?'#f48cff':'#7ad7ff'); if(best>=3) setTimeout(()=>confetti('#fff6c8'),350);
+  for(const r of results) noteCardUnlock(r);
+}
+function refreshPanel(){ if(document.body.dataset.screen==='panel'){ const w=panelState.which; if(w==='collection') renderCollect(); else if(w==='shop') renderShop(); else if(w==='closet') renderCloset(); } refreshCoins(); }
+function craftFromAlbum(id){ const c=TCG_BY_ID[id]; if(!c) return; const cost=DROPS.CRAFT_COST[c.rarity];
+  if(S.glitter<cost){ SFX.miss(); toast(`Need ${cost-S.glitter} more ✨ Glitter. Duplicate cards turn into Glitter!`); return; }
+  showModal(`<h2>CRAFT?</h2><div class="prize"><div class="craft-card ${c.rarity}"><img src="${cardUrl(c.id)}" alt="" style="filter:brightness(0) opacity(.5)"></div><div class="big">${c.name}</div><span class="tcg-rar ${c.rarity}" style="position:static">${TIER_LABEL[c.rarity].toUpperCase()}</span></div><p>for ✨ ${cost} Glitter <small>(you have ${S.glitter})</small></p>`,
+    [['CRAFT!','green',()=>{ const r=DROPS.craftCard(S,id); save(); if(r) showCardReveal([r],{ title:'CRAFTED!', after:()=>{ hideModal(); renderCollect(); } }); else hideModal(); }],['NO','gray',hideModal]]); }
+function buyPack(){ if(S.coins<DROPS.PACK_PRICE){ SFX.miss(); toast(`Need ${DROPS.PACK_PRICE-S.coins} more starfish ${STAR}`); return; }
+  showModal(`<h2>CARD PACK</h2><div class="pack-art big"><span>🃏</span><b>3 CARDS</b><small>1 Rare or better!</small></div><p>for ${STAR} ${DROPS.PACK_PRICE}</p>`, [['OPEN!','green',()=>{ S.coins-=DROPS.PACK_PRICE; const res=DROPS.openPack(S); save(); showCardReveal(res,{ title:'PACK OPENED!', after:()=>{ hideModal(); renderShop(); } }); }],['NO','gray',hideModal]]); }
+function buyOneCard(id){ const c=TCG_BY_ID[id]; if(!c) return; const cost=DROPS.BUY_PRICE[c.rarity]; if(cost==null) return; if(S.tcgCards.includes(id)){ toast('You already have this card!'); return; }
+  if(S.coins<cost){ SFX.miss(); toast(`Need ${cost-S.coins} more starfish ${STAR}`); return; }
+  showModal(`<h2>BUY CARD?</h2><div class="prize"><div class="craft-card ${c.rarity}"><img src="${cardUrl(c.id)}" alt=""></div><div class="big">${c.name} · ${TIER_LABEL[c.rarity]}</div></div><p>for ${STAR} ${cost}</p>`, [['BUY!','green',()=>{ const r=DROPS.buyCard(S,id); save(); if(r) showCardReveal([r],{ title:'NEW CARD!', after:()=>{ hideModal(); renderShop(); } }); else hideModal(); }],['NO','gray',hideModal]]); }
+function renderCardShop(cats){ const body=$('#panelBody'); const fresh=DROPS.hasNewCards();
+  const buyable=TCG_CARDS.filter(c=>DROPS.BUY_PRICE[c.rarity]!=null);
+  const tile=c=>{ const own=S.tcgCards.includes(c.id); return `<div class="item card-buy ${own?'owned':''}" data-cbuy="${c.id}"><div class="cb-art"><img src="${cardUrl(c.id)}" alt="" loading="lazy"></div><div class="nm">${c.name}</div><span class="tcg-rar ${c.rarity}" style="position:static">${TIER_LABEL[c.rarity].toUpperCase()}</span>${own?'<div class="price owned">OWNED</div>':`<div class="price">${STAR} ${DROPS.BUY_PRICE[c.rarity]}</div>`}</div>`; };
+  body.innerHTML = `<div class="shop-layout"><div class="shop-main">${cats}<div class="card-shop">
+    <div class="pack-row"><button class="pack-tile" id="packBtn" type="button"><div class="pack-art"><span>🃏</span><b>CARD PACK</b><small>3 cards · 1 Rare or better</small></div>${fresh?'<span class="tcg-new">New cards!</span>':''}<div class="price">${STAR} ${DROPS.PACK_PRICE}</div></button>
+      <div class="pack-side"><div class="pack-glitter">✨ Glitter <b>${S.glitter}</b></div><p class="note">Doubles turn into Glitter. Craft missing cards in My Collection!</p><button class="btn small blue" id="oddsBtn" type="button">ⓘ Card odds (for grown-ups)</button></div></div>
+    <h3 class="cs-h">Pick a card</h3><p class="note">Commons and Rares only. Shiny and Gold come from packs, chests or crafting.</p>
+    <div class="grid card-buy-grid">${buyable.map(tile).join('')}</div></div></div></div>`;
+  bindTabs(k=>{ if(k==='chests'){ shopTryOn=null; openPanel('chests'); return; } panelState.shopTab=k; renderShop(); });
+  $('#packBtn').onclick=()=>{ SFX.click(); buyPack(); }; $('#oddsBtn').onclick=()=>{ SFX.click(); showOddsCard(); };
+  $$('#panelBody [data-cbuy]').forEach(el=>el.onclick=()=>{ SFX.click(); buyOneCard(el.dataset.cbuy); }); }
+let effOdds=null;
+function showOddsCard(){ const D=DROPS; const eff=effOdds||(effOdds=D.simPulls(20000,{trials:0}).rates); const pct=o=>Object.entries(o).map(([k,v])=>`${TIER_LABEL[k]} ${v}%`).join(' · ');
+  const ch=Object.entries(D.CHEST_CARD_CHANCE).map(([k,v])=>`${RMAP[k]?.name||k} ${Math.round(v*100)}%`).join(' · ');
+  showModal(`<div class="odds-card"><h2>CARD ODDS</h2><p class="odds-for">For parents and grown-ups</p>
+    <table><tr><th>Each card pull</th><td>${pct(D.PULL_ODDS)}</td></tr>
+    <tr><th>Lucky streak</th><td>A Shiny or Gold card is guaranteed by the ${D.SHINY_PITY}th pull without one, and a Gold by the ${D.GOLD_PITY}th. With the streak, about ${eff.shiny}% of pulls end up Shiny and ${eff.gold}% Gold on average.</td></tr>
+    <tr><th>Card Pack</th><td>${STAR} ${D.PACK_PRICE} starfish for ${D.PACK_PULLS} pulls, at least one Rare or better.</td></tr>
+    <tr><th>Pick a card</th><td>Common ${STAR} ${D.BUY_PRICE.common} · Rare ${STAR} ${D.BUY_PRICE.rare}. Shiny and Gold can't be bought.</td></tr>
+    <tr><th>Chest bonus card</th><td>${ch}. Play chests ${Math.round(D.PLAY_CHEST_CARD_CHANCE*100)}%. Legendary and Cosmic bonus cards are Shiny (${D.TOP_CHEST_SPLIT.shiny}%) or Gold (${D.TOP_CHEST_SPLIT.gold}%). Always extra, never instead of the prize.</td></tr>
+    <tr><th>Doubles</th><td>Turn into Glitter: ${Object.entries(D.GLITTER_DUP).map(([k,v])=>`${TIER_LABEL[k]} ${v}`).join(' · ')}.</td></tr>
+    <tr><th>Crafting</th><td>Make a missing card with Glitter: ${Object.entries(D.CRAFT_COST).map(([k,v])=>`${TIER_LABEL[k]} ${v}`).join(' · ')}.</td></tr>
+    <tr><th>New cards</th><td>For ${D.NEW_WAVE_DAYS} days after new cards arrive, half of all pulls come from them.</td></tr>
+    <tr><th>Unowned first</th><td>${Math.round(D.PREFER_UNOWNED*100)}% of pulls pick a card you don't have yet (when there is one).</td></tr></table>
+    <p class="odds-safe">🛡️ No real money. Starfish and Glitter are earned by playing and can't be bought. Shiny and Gold looks are cosmetic only: no speed, score or prize boosts.</p></div>`, [['GOT IT','green',hideModal]]); }
+/* Closet: per-friend Shiny / Gold toggles. Cosmetic only, stacks with clothes. */
+function variantBarHtml(){ const id=S.selChar||'ollie'; const a=DROPS.variantAccess(S,id); const L=DROPS.variantLook(S,id); const nm=CMAP[id]?.name.split(' the ')[0]||'';
+  const shinyCard=DROPS.tierCard(id,'shiny'), goldCard=DROPS.tierCard(id,'gold');
+  if(!shinyCard && !goldCard) return '';
+  const ic={shiny:'✨',aura:'👑',pose:'📸',combo:'✨👑'};
+  const tg=(key,on,lab,ok,lockTxt,extra='')=>`<button type="button" class="vtog ${on?'on':''} ${ok?'':'lock'} ${extra}" data-vt="${key}" aria-pressed="${on}" aria-label="${lab}" ${ok?'':'aria-disabled="true"'}><span class="vt-ic">${ic[key]||''}</span><span class="vt-lb">${lab}</span><span class="vt-sw">${ok?(on?'ON':'OFF'):lockTxt}</span></button>`;
+  const shinyOk=a.shiny && hasShinySpec(id);
+  const comboOk=shinyOk && a.gold;
+  const comboBtn=comboOk?tg('combo',L.combo,'Shiny + Gold',true,'','combo'):'';
+  return `<div class="variant-bar"><div class="vb-h">${nm}'s special looks</div><div class="vb-row">${shinyCard?tg('shiny',L.shiny,'Shiny',shinyOk, a.shinyCard&&!hasShinySpec(id)?'Soon':'🔒 Card'):''}${goldCard?tg('aura',L.aura,'Gold aura',a.gold,'🔒 Gold card')+tg('pose',L.pose,goldPoseOf(id)?.title||'Gold pose',a.gold,'🔒 Gold card'):''}${comboBtn}</div></div>`; }
+function bindVariantBar(){ $$('#panelBody [data-vt]').forEach(b=>b.onclick=()=>{ const id=S.selChar||'ollie'; const k=b.dataset.vt; if(b.classList.contains('lock')){ SFX.miss(); toast(k==='shiny'?'Find this friend\'s Shiny card to unlock!':'Find this friend\'s Gold card to unlock!'); return; }
+  SFX.click();
+  if(k==='combo'){
+    if(S.variantOn[id]==='combo') S.variantOn[id]=true;          // leave combo, keep Shiny on; Gold falls back to goldOn
+    else { S.variantOn[id]='combo'; pendingFlourish=true; }
+  } else if(k==='shiny'){
+    // 'combo' is truthy and not false, so a plain boolean flip would turn Shiny off and exit combo
+    S.variantOn[id] = S.variantOn[id]===false ? true : false;
+  } else {
+    if(S.variantOn[id]==='combo') S.variantOn[id]=true;           // leave combo, keep Shiny, then flip the Gold bit
+    const g=S.goldOn[id]=S.goldOn[id]||{};
+    if(k==='aura') g.aura = g.aura===false;
+    else { g.pose = g.pose!==true; if(g.pose) pendingFlourish=true; }
+  }
+  save(); setLobbyOllie(); renderCloset(); }); }
+function renderCollect(){ renderCollection({ root:$('#panelBody'), S, CMAP, owned:cardsOwned(), filter:panelState.tcgFilter||'all', toast, click:()=>SFX.click(), onFilter:k=>{ panelState.tcgFilter=k; renderCollect(); }, onCraft:craftFromAlbum, onOdds:showOddsCard }); }
 function tabs(list, cur, cb){ return `<div class="tabs">${list.map(([k,l])=>`<button class="btn small ${k===cur?'':'blue'}" data-tab="${k}">${l}</button>`).join('')}</div>`; }
 function bindTabs(cb){ $$('#panelBody [data-tab]').forEach(b=>b.onclick=()=>{ SFX.click(); cb(b.dataset.tab); }); }
 function itemCard(it, priceHtml, extraCls=''){ const R=RMAP[it.r]; const bg = it.r==='cosmic'?'linear-gradient(160deg,#3a1a8a,#1a7fbf,#a03aa8)':`linear-gradient(160deg,${R.color},${shade(R.color)})`; return `<div class="item ${extraCls}" data-id="${it.id}" style="background:${bg}">${rarityBadge(it.r)}${iconHtml(it)}<div class="nm">${it.name}</div>${priceHtml}</div>`; }
@@ -1415,7 +1501,8 @@ function renderShop(){ const sub=panelState.shopTab||'clothes'; const body=$('#p
   const lookIds = look ? Object.values(look.eq||{}) : null;
   const sel = lookIds ? ITEMS.filter(i=>lookIds.includes(i.id)) : applyFilter('shop', selAll);
   const ownFn = sub==='characters'? (c=>S.chars.includes(c.id)) : (i=>S.owned.includes(i.id));
-  const cats=[['characters','🐧','CHARACTERS'],['clothes','👕','CLOTHES'],['eyewear','🕶️','EYEWEAR'],['chests','🎁','CHESTS']];
+  const cats=[['characters','🐧','CHARACTERS'],['clothes','👕','CLOTHES'],['eyewear','🕶️','EYEWEAR'],['cards','🃏','CARDS'],['chests','🎁','CHESTS']];
+  if(sub==='cards'){ shopTryOn=null; return renderCardShop(`<div class="shop-cats cats">${cats.map(([k,ic,l])=>`<button class="cat ${k===sub?'sel':''}" data-tab="${k}"><span>${ic}</span>${l}</button>`).join('')}</div>`); }
   const lbRows=shopRows(); warmLookThumbs(lbRows);
   const selId = shopTryOn && (shopTryOn.kind==='item'||shopTryOn.kind==='char') ? shopTryOn.id : null;
   const card=(it)=>{
@@ -1479,6 +1566,7 @@ function renderCloset(){ const body=$('#panelBody'); const ownedAll=ITEMS.filter
     return `<div class="ctile ${on?'eq':''}" data-id="${it.id}" style="background:${bg}" title="${it.name} (${R.name})">${iconHtml(it)}<div class="ct-nm">${it.name}</div>${on?'<span class="ct-on">✓</span>':''}</div>`; };
   body.innerHTML = ownedAll.length ? filterChips('closet', ITEMS, i=>S.owned.includes(i.id)).replace('class="chips"','class="chips one-line"') + `<div class="crows">${CLOSET_ROWS.map(([label,f])=>{ const its=owned.filter(f); if(!its.length) return ''; return `<div class="crow"><div class="crow-l">${label}</div><div class="crow-track">${its.map(tile).join('')}</div></div>`; }).join('')}</div>` + (owned.length?'':'<p class="note">None of this rarity yet!</p>')
     : `<div class="note" style="font-size:calc(var(--u)*2.4)">Nothing here yet! Win items from maze chests 🎁 or buy them in the Shop 🛒.</div><button class="btn" id="goShop">GO TO SHOP</button>`;
+  body.insertAdjacentHTML('afterbegin', variantBarHtml()); bindVariantBar();
   bindChips('closet', renderCloset);
   $('#goShop')&&($('#goShop').onclick=()=>openPanel('shop'));
   $$('#panelBody .crow-track, #panelBody .chips.one-line').forEach(hScroll);
@@ -1572,4 +1660,4 @@ try{ initLobbyChest(artUrl('chest-common')); }catch(e){} resize(); warmThumbs();
 if(HELLO_TODAY) setTimeout(()=>toast(`Hi ${S.name}! Here's ${ECO.DAILY_LOGIN_STARFISH} ${STAR} for saying hello 👋`),600);
 hookLB();
 window.__zkidzLB = LB;
-window.__zkidz = { S, G, ECO, ITEMS, CHARS, PLAYABLE, isPlayable, cardsOwned, grantCard, TCG_CARDS, quitToLobby, startMaze, startRace, poseJoyFig, startCards, startSort, startDash, startHide, startSpeller, startSwim, startBubble, startBallSim, openPanel, finishMaze, renderChests, openChestModal, hideModal, showModal, setLobbyOllie, buildOllie, charScreenRect, lobbyProbe, get shopTryOn(){ return shopTryOn; }, SAMPLE_LOOKS, lookThumb, HEAVENLY_EQ, LAVA_EQ, IMAP, music:{ get key(){ return musicKey; }, get ready(){ return musicReady; }, get enabled(){ return musicEnabled(); }, get ext(){ return musicFormat(); }, get el(){ return musicA; }, vol:MUSIC_VOL, pickExt:pickAudioExt, unlock:unlockMusic, sync:syncMusic, play:playMusic, setOn:setMusicOn } };
+window.__zkidz = { S, G, ECO, lobbyDbg:()=>lobby, ITEMS, CHARS, PLAYABLE, isPlayable, cardsOwned, grantCard, TCG_CARDS, DROPS, applyShiny, addGoldAura, addSparkles, hasShinySpec, simPulls:(n,o)=>DROPS.simPulls(n,o), pullCards:n=>{ const out=[]; for(let i=0;i<(n||1);i++) out.push(DROPS.pullOne(S)); save(); return out; }, showCardReveal, showOddsCard, renderCloset, quitToLobby, startMaze, startRace, poseJoyFig, startCards, startSort, startDash, startHide, startSpeller, startSwim, startBubble, startBallSim, openPanel, finishMaze, renderChests, openChestModal, hideModal, showModal, setLobbyOllie, buildOllie, charScreenRect, lobbyProbe, get shopTryOn(){ return shopTryOn; }, SAMPLE_LOOKS, lookThumb, HEAVENLY_EQ, LAVA_EQ, IMAP, music:{ get key(){ return musicKey; }, get ready(){ return musicReady; }, get enabled(){ return musicEnabled(); }, get ext(){ return musicFormat(); }, get el(){ return musicA; }, vol:MUSIC_VOL, pickExt:pickAudioExt, unlock:unlockMusic, sync:syncMusic, play:playMusic, setOn:setMusicOn } };

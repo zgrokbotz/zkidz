@@ -689,7 +689,7 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
   #lobby .sq .la-char{width:clamp(44px,4.4vw,66px);height:clamp(50px,4.9vw,74px);margin:-4px 0 -6px}
   #lobby .sq .la-chest{width:clamp(52px,5.4vw,78px);height:clamp(52px,5.4vw,78px);margin:-4px 0 -6px}
   #lobby .sq .la-card{width:clamp(36px,3.8vw,56px);height:clamp(44px,4.6vw,68px);margin:-4px 0 -6px;display:flex;align-items:center;justify-content:center}
-  #lobby .sq .la-card-svg{width:100%;height:100%;display:block}
+  #lobby .sq .la-card{width:clamp(36px,3.8vw,56px);height:clamp(44px,4.6vw,68px)}
   #lobby .la-chest .la-frame{border-radius:clamp(8px,.9vw,13px);border-width:clamp(2px,.25vw,3px);box-shadow:0 3px 0 var(--ink)}
   #lobby .la-chest .la-sp{width:clamp(14px,1.4vw,20px);height:clamp(14px,1.4vw,20px)}
   #lobby .la-chest .la-sp.s2,#lobby .la-chest .la-sp.s3{width:clamp(10px,1vw,14px);height:clamp(10px,1vw,14px)}
@@ -725,20 +725,93 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
 }
 
 #lobby .sq .la-card{display:flex;align-items:center;justify-content:center;line-height:0}
-#lobby .sq .la-card-svg{width:calc(var(--u)*4.4);height:calc(var(--u)*5.6);display:block;filter:drop-shadow(0 3px 0 var(--ink))}
+#lobby .sq .la-card{width:calc(var(--u)*4.4);height:calc(var(--u)*5.6);filter:drop-shadow(0 3px 0 var(--ink))}
 @media (orientation:portrait){
-  #lobby .sq .la-card-svg{width:clamp(28px,8vw,44px);height:clamp(36px,10vw,56px)}
+  #lobby .sq .la-card{width:clamp(28px,8vw,44px);height:clamp(36px,10vw,56px)}
 }
 
 @media (orientation:portrait){
-  #lobby #collectBtn .la-card-svg{width:clamp(20px,5.6vw,28px);height:clamp(26px,7vw,36px)}
-  #lobby #collectBtn{overflow:hidden}
+  #lobby #collectBtn .la-card{width:clamp(26px,7.2vw,40px);height:clamp(32px,8.8vw,48px)}
+  #lobby #collectBtn{overflow:visible}
 }
+
+/* COLLECTIBLES is a longer lobby label — shrink this button's type so it never wraps or clips. */
+#lobby #collectBtn{white-space:nowrap;letter-spacing:-0.07em;line-height:1.05;padding-left:2px;padding-right:2px}
+@media (orientation:portrait){
+  #lobby #collectBtn{font-size:clamp(6.5px, 1.95vw, 10px)}
+  #lobby #collectBtn .la-card{width:clamp(26px,7.2vw,40px);height:clamp(32px,8.8vw,48px)}
+}
+@media (orientation:landscape) and (max-height:500px){
+  #lobby #collectBtn{font-size:clamp(6px, 1.05vw, 9px);letter-spacing:-0.08em}
+  #lobby #collectBtn .la-card,#lobby #collectBtn .shop-svg,#lobby #closetBtn .la-ward{width:calc(var(--u)*3.4);height:calc(var(--u)*3.8)}
+}
+@media (orientation:landscape) and (min-height:501px){
+  #lobby #collectBtn{font-size:clamp(10px, 1.05vw, 13px);letter-spacing:-0.05em}
+}
+
 @media (orientation:landscape) and (max-height:500px){
   #lobby .side{top:calc(var(--u)*6.4);gap:calc(var(--u)*.2)}
   #lobby .sq{max-height:50px;padding:2px 0 3px}
   #lobby .sq span{font-size:calc(var(--u)*2.8)}
-  #lobby .sq .la-card-svg,#lobby .sq .shop-svg{width:calc(var(--u)*3.2);height:calc(var(--u)*3.6)}
+  #lobby .sq .la-card,#lobby .sq .shop-svg,#lobby .sq .la-ward{width:calc(var(--u)*3.6);height:calc(var(--u)*4.0)}
   #lobby .sq .la-chest{width:calc(var(--u)*3.6);height:calc(var(--u)*3.6);margin:-2px 0 -2px}
   #lobby .sq .la-char{width:calc(var(--u)*3.2);height:calc(var(--u)*3.6);margin:-2px 0 -2px}
+}
+
+/* ---------- lobby tab life: Collectibles deck, Closet wardrobe, Shop front ---------- */
+#lobby .sq .la-card{position:relative;display:block;line-height:0;flex:0 0 auto}
+.la-card .lc{position:absolute;left:6%;top:6%;width:72%;height:80%;border:3px solid var(--ink);border-radius:18%;box-sizing:border-box;box-shadow:0 2px 0 var(--ink);animation:la-deck 3.6s ease-in-out infinite;transform-origin:50% 80%;will-change:transform}
+.la-card .lc::after{content:'';position:absolute;left:22%;top:22%;width:56%;height:40%;background:#ffc94a;clip-path:polygon(50% 0,61% 35%,100% 38%,70% 62%,79% 100%,50% 78%,21% 100%,30% 62%,0 38%,39% 35%);border:0}
+.la-card .c1{background:#fff4d6;animation-delay:0s}
+.la-card .c2{background:#7fd6ff;animation-delay:-1.2s}
+.la-card .c3{background:#ff9ec2;animation-delay:-2.4s}
+@keyframes la-deck{
+  0%,8%{transform:translate(22%,14%);z-index:3}
+  18%{transform:translate(38%,-18%) rotate(12deg);z-index:4}
+  28%{transform:translate(-2%,2%) rotate(-2deg);z-index:0}
+  33.32%{transform:translate(0,0);z-index:1}
+  41%,58%{transform:translate(0,0);z-index:1}
+  66.64%,80%{transform:translate(11%,7%);z-index:2}
+  100%{transform:translate(22%,14%);z-index:3}
+}
+
+.la-ward{display:flex;align-items:center;justify-content:center;line-height:0;width:calc(var(--u)*5.2);height:calc(var(--u)*5.6);flex:0 0 auto;filter:drop-shadow(0 3px 0 var(--ink))}
+.ward-box{position:relative;display:block;width:86%;height:92%;border:3px solid var(--ink);border-radius:7px;background:#6e3a1c;box-sizing:border-box;overflow:hidden}
+.ward-rail{position:absolute;left:8%;right:8%;top:16%;height:3px;background:#16163a;border-radius:2px;z-index:1}
+.ward-shirt,.ward-pants{position:absolute;top:6%;width:46%;height:86%;z-index:1;overflow:visible;animation:ward-sway 3.2s ease-in-out infinite;transform-origin:50% 8%;will-change:transform;display:block}
+.ward-shirt{left:4%}
+.ward-pants{right:4%;left:auto;animation-delay:.45s}
+.ward-door{position:absolute;top:0;bottom:0;width:50%;background:linear-gradient(180deg,#f0b15a,#d4892e);box-sizing:border-box;border:2px solid var(--ink);z-index:2;will-change:transform}
+.ward-door.d-l{left:0;border-radius:5px 0 0 5px;transform-origin:left center;animation:ward-l 5s ease-in-out infinite}
+.ward-door.d-r{right:0;border-radius:0 5px 5px 0;transform-origin:right center;animation:ward-r 5s ease-in-out infinite}
+.ward-door::after{content:'';position:absolute;top:48%;width:22%;aspect-ratio:1;border-radius:50%;background:#ffc94a;border:2px solid var(--ink);box-sizing:border-box}
+.ward-door.d-l::after{right:10%}
+.ward-door.d-r::after{left:10%}
+@keyframes ward-l{0%,12%,88%,100%{transform:scaleX(1)} 26%,74%{transform:scaleX(.1)}}
+@keyframes ward-r{0%,12%,88%,100%{transform:scaleX(1)} 26%,74%{transform:scaleX(.1)}}
+@keyframes ward-sway{0%,100%{transform:rotate(-4deg)} 50%{transform:rotate(5deg)}}
+
+.shop-svg .shop-awning,.shop-svg .shop-sign,.shop-svg .shop-till,.shop-svg .shop-star{transform-box:fill-box;transform-origin:center top}
+.shop-svg .shop-awning{animation:shop-awn 2.8s ease-in-out infinite}
+.shop-svg .shop-sign{transform-origin:center top;animation:shop-sign 2.4s ease-in-out infinite}
+.shop-svg .shop-till{transform-origin:center bottom;animation:la-bob 1.8s ease-in-out infinite}
+.shop-svg .shop-star{animation:shop-star 2.2s ease-in-out infinite}
+@keyframes shop-awn{0%,100%{transform:translateY(0)} 50%{transform:translateY(1.2px)}}
+@keyframes shop-sign{0%,100%{transform:rotate(-7deg)} 50%{transform:rotate(8deg)}}
+@keyframes shop-star{0%,100%{transform:scale(1) rotate(0)} 50%{transform:scale(1.08) rotate(-8deg)}}
+
+@media (orientation:landscape) and (min-height:501px){
+  #lobby .sq .la-ward{width:clamp(40px,4.2vw,60px);height:clamp(44px,4.6vw,66px)}
+}
+@media (orientation:portrait){
+  #lobby .sq .la-ward{width:clamp(28px,8vw,44px);height:clamp(32px,9vw,50px)}
+  #lobby #closetBtn .la-ward{width:clamp(28px,8vw,44px);height:clamp(32px,9vw,48px)}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .la-card .lc,.ward-door,.ward-shirt,.ward-pants,.shop-svg .shop-awning,.shop-svg .shop-sign,.shop-svg .shop-till,.shop-svg .shop-star{animation:none!important}
+  .la-card .c1{transform:translate(22%,14%);z-index:3}
+  .la-card .c2{transform:translate(11%,7%);z-index:2}
+  .la-card .c3{transform:translate(0,0);z-index:1}
+  .ward-door{transform:none}
 }
