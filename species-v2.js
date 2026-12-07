@@ -3,12 +3,12 @@
 // material (one shader per species: belly/patches/dots/stripes are fragment masks, so no extra meshes or textures),
 // and cached fins/tails/gills. buildOllieV2() calls buildSpeciesV2() for every non-otter playable.
 import * as THREE from './vendor/three.module.min.js?v=20261124-3';
-import { clay, gloss, shineMat, smoothLathe, spline, merge, sstep, torsoLathe, blendArm, neckTorso } from './ollie-v2.js?v=20261128-3';
+import { clay, gloss, shineMat, smoothLathe, spline, merge, sstep, torsoLathe, blendArm, neckTorso } from './ollie-v2.js?v=20261207-1';
 import { B2, buildB2, b2Profile, clothProfile as b2ClothProfile, CLOTH_FIT as CLOTH_FIT_B2 } from './species-b2.js?v=20261128-3';   // batch 2 (v5 polish + CLOTH_FIT)
 import { B3, buildB3, b3Profile, CLOTH_FIT as CLOTH_FIT_B3 } from './species-b3.js?v=20261127-3';   // batch 3 (A: squirt angie bella echo sharkie polly wally nudi)
 import { B4, buildB4, b4Profile, CLOTH_FIT as CLOTH_FIT_B4 } from './species-b4.js?v=20261128-3';   // batch 4 (B: pinchy tusk mo gus zippy puff shelly coco)
 import { B5, buildB5, b5Profile, CLOTH_FIT as CLOTH_FIT_B5 } from './species-b5.js?v=20261128-3';   // batch 5 (C: stella hank inky milo hammy harbor tango barrie)
-import { B6, buildB6, b6Profile, CLOTH_FIT as CLOTH_FIT_B6 } from './species-b6.js?v=20261127-3';   // batch 6 (D: gulliver iggy flip reef sal coral momo toro)
+import { B6, buildB6, b6Profile, CLOTH_FIT as CLOTH_FIT_B6 } from './species-b6.js?v=20261207-1';   // batch 6 (D: gulliver iggy flip reef sal coral momo toro)
 export const CLOTH_FIT = { ...CLOTH_FIT_B2, ...CLOTH_FIT_B3, ...CLOTH_FIT_B4, ...CLOTH_FIT_B5, ...CLOTH_FIT_B6 };
 export function clothFit(kind){ return CLOTH_FIT[kind] || {}; }
 

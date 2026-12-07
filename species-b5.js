@@ -5,7 +5,7 @@
 // no skinned meshes, no per-frame allocations). Self-contained (helpers copied from species-b4.js, so b2/b3/b4 do not change).
 // Parts contract: rig, body, head, hatAnchor, eyeAnchor, sh+-1 > arm+-1, foot+-1, tail.
 import * as THREE from 'three';
-import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261128-3';
+import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261207-1';
 
 const rnd = (f, u) => u > .84 ? f(.84) * Math.sqrt(Math.max(0, 1 - ((u - .84) / .16) ** 2)) : f(u);   // round the tip off (closes to a point at u=1)
 const STAR = { R: .44, chord: u => rnd(v => .30 * (1 - v) ** .75 + .07, u), thick: u => rnd(v => .2 * (1 - .5 * v), u) };

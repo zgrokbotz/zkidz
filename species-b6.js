@@ -5,7 +5,7 @@
 // no skinned meshes, no per-frame allocations). Self-contained (helpers copied from species-b5.js, so b2..b5 do not change).
 // Parts contract: rig, body, head, hatAnchor, eyeAnchor, sh+-1 > arm+-1, foot+-1, tail.
 import * as THREE from 'three';
-import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261128-3';
+import { clay, gloss, shineMat, neckTorso, sstep } from './ollie-v2.js?v=20261207-1';
 
 const rnd = (f, u) => u > .84 ? f(.84) * Math.sqrt(Math.max(0, 1 - ((u - .84) / .16) ** 2)) : f(u);
 const TAU = Math.PI * 2, Zv = new THREE.Vector3(0, 0, 1);
@@ -125,7 +125,7 @@ export const B6 = {
   reef: { name: 'Reef the Parrotfish', U: 2.3, color: 0x2bb7a8, sheen: .3, sheenCol: 0xc8fff4, rough: .8, rz: .88, seg: 112, rows: 120,
     prof: [[.05,0],[.055,.18],[.08,.29],[.13,.35],[.21,.375],[.31,.38],[.41,.37],[.51,.35],[.61,.32],[.69,.29],[.77,.255],[.84,.21],[.9,.15],[.94,.075],[.953,0]],
     neck: [1.24, 1.44], headY: 1.5, eye: { x: .125, y: .72, s: [.03, .036, .022] }, smile: null,
-    sh: [.35, .46, 0], arm: 'pec', foot: { x: .15, y: .044, z: .06, s: [.1, .062, .125] }, beak: 0xf26a8d, anim: 'playful' },
+    sh: [.35, .46, 0], arm: 'pec', foot: { x: .15, y: .044, z: .06, s: [.1, .062, .125] }, beak: 0xf2ebd8, anim: 'playful' },
   sal: { name: 'Sal the Salmon', U: 2.3, color: 0xa9aeb4, sheen: .32, sheenCol: 0xffffff, rough: .8, rz: .88, seg: 112, rows: 120,
     prof: [[.05,0],[.055,.18],[.08,.3],[.13,.365],[.21,.395],[.31,.4],[.41,.39],[.51,.365],[.61,.33],[.69,.295],[.77,.255],[.84,.205],[.9,.145],[.94,.07],[.952,0]],
     neck: [1.24, 1.44], headY: 1.5, eye: { x: .11, y: .72, s: [.031, .037, .023] }, smile: { y: .67, w: .028, t: .0048, arc: 2.2 },
@@ -146,7 +146,13 @@ export const B6 = {
 export const BATCH6_IDS = Object.keys(B6);
 
 // ---------------------------------------------------------------- torso deformations (H units)
-const DEFORM = {};
+const DEFORM = {
+  // Reef the Parrotfish: one smooth, rounded, blunt front (forehead flows down to the mouth). A gentle
+  // wide puff of the lower face, no pointed snout. Hat region (y>~.88) is unmoved; eye band barely shifts.
+  reef: (v, nx, nz, th, y) => { const f = Math.max(0, nz), ss = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+    const puff = .045 * ss(.82, .62, y) * (1 - ss(.58, .36, y));
+    v.z += puff * f * Math.exp(-(v.x * v.x) / .14); },
+};
 
 // ---------------------------------------------------------------- paint (fragment) shaders; p = rig units, q = p / U. Colours are LINEAR.
 const BLUSH = `float ck = zkAA((length(vec2((abs(q.x) - CX) / 0.04, (q.y - CY) / 0.028)) - 1.0) * 0.06) * smoothstep(0.1, 0.2, q.z);`;
@@ -230,8 +236,32 @@ const PAINT = {
 }`,
   reef: U => `vec3 zkPaint(vec3 p, vec3 base, float part){
   if(part > 0.5) return base; vec3 q = p / ${U.toFixed(3)};
-  float th = atan(q.x, q.z), yb = 0.79 + 0.022 * cos(th * 7.0) - 0.04 * (1.0 - smoothstep(-0.1, 0.1, q.z));   // pink cap, wavy lower edge
-  return mix(base, vec3(0.89, 0.15, 0.27), zkAA((yb - q.y) * 0.3));
+  float front = smoothstep(0.04, 0.16, q.z), ax = abs(q.x);
+  float th = atan(q.x, q.z), yb = 0.79 + 0.022 * cos(th * 7.0) - 0.04 * (1.0 - smoothstep(-0.1, 0.1, q.z));   // wavy cap edge
+  vec3 c = base;
+  // aqua face: body teal brightens toward the head and flows right up to the mouth
+  float fa = (1.0 - smoothstep(0.15, 0.5, length(vec2(q.x / 0.9, (q.y - 0.66) / 0.55)))) * smoothstep(0.0, 0.1, q.z);
+  c = mix(c, vec3(0.32, 0.86, 0.84), fa * 0.6);
+  // purple-pink scale NET on the body, faded out toward the face and feet
+  vec2 uv = vec2(th * 3.0, q.y * 8.5); vec2 ga = fract(uv) - 0.5, gb = fract(uv + 0.5) - 0.5;
+  float net = 1.0 - smoothstep(0.03, 0.1, abs(length(ga) - length(gb)));
+  float sc = net * (1.0 - smoothstep(0.44, 0.54, q.y)) * smoothstep(0.04, 0.18, q.y);
+  c = mix(c, vec3(0.58, 0.22, 0.66), sc * 0.7);
+  // peach-orange cheek patch (broad, gill toward the mouth corner), yellow spot near the gill
+  vec2 cd = vec2(ax - 0.225, q.y - 0.51); float cu = dot(cd, vec2(-0.6, -0.8)), cv = dot(cd, vec2(0.8, -0.6));
+  float ch = zkAA((length(vec2(cu / 0.085, cv / 0.05)) - 1.0) * 0.28) * smoothstep(0.0, 0.05, q.z);
+  c = mix(c, vec3(0.99, 0.62, 0.34), ch * 0.92);
+  float ys = zkAA((length(vec2((ax - 0.275) / 0.02, (q.y - 0.625) / 0.024)) - 1.0) * 0.25) * smoothstep(0.0, 0.04, q.z);
+  c = mix(c, vec3(1.0, 0.86, 0.2), ys);
+  // soft violet BAND on the snout tip (ref 1): a wash around the mouth that fades into the aqua, no hard oval
+  float band = exp(-pow(q.x / 0.10, 2.0) - pow((q.y - 0.55) / 0.036, 2.0)) * front;
+  c = mix(c, vec3(0.55, 0.42, 0.72), band * 0.42);
+  // faint teal trace along the lower jaw only
+  float jaw = exp(-pow(ax / 0.07, 2.0) - pow((q.y - 0.505) / 0.012, 2.0)) * front;
+  c = mix(c, vec3(0.2, 0.88, 0.78), jaw * 0.45);
+  // pink cap with a thin orange band under its wavy edge (the existing Reef look)
+  c = mix(c, vec3(0.93, 0.36, 0.05), zkAA((yb - 0.022 - q.y) * 0.3));
+  return mix(c, vec3(0.89, 0.15, 0.27), zkAA((yb - q.y) * 0.3));
 }`,
   sal: U => `vec3 zkPaint(vec3 p, vec3 base, float part){
   if(part > 0.5) return base; vec3 q = p / ${U.toFixed(3)};
@@ -331,9 +361,13 @@ const FEAT = {
     o.snoutHead = hl(ell(.16, .10, .062, { p: [0, -.02, .01] }, 28, 18), U, V, h, 0);   // wide, short, rounded seal muzzle
     const t = new THREE.TorusGeometry(.036, .0055, 8, 24, 2.15); t.deleteAttribute('uv'); t.rotateZ(-Math.PI / 2 - 1.075); t.translate(0, -.048, .052);
     o.mouthHead = hl(t, U, V, h, 0); return o; },
-  reef(G, V){ const U = V.U, h = G.hit(0, .64 * U), o = {};
-    const up = tube([[0, .03, -.03], [0, .02, .04], [0, -.015, .085], [0, -.055, .085]], u => .068 - .03 * u, 22, 14); up.scale(1.12, 1, 1);   // thick hooked wedge beak
-    o.beakHead = hl(mergeG([up, ell(.05, .03, .045, { p: [0, -.045, .02] }, 18, 12)]), U, V, h, -.004);
+  reef(G, V){ const U = V.U, h = G.hit(0, .545 * U), o = {};
+    // Small cute parrotfish beak tucked into the round face: two short, plump, rounded plates (not flat discs),
+    // corners pulled back so they follow the head curve, slightly inset, thin dark gap between them.
+    const wrap = g => { const P = g.attributes.position; for(let i = 0; i < P.count; i++){ const x = P.getX(i); P.setZ(i, P.getZ(i) - 3.0 * x * x); } g.computeVertexNormals(); return g; };
+    const upper = wrap(ell(.056, .016, .016, { p: [0, .013, -.01] }, 28, 16)), lower = wrap(ell(.048, .014, .015, { p: [0, -.013, -.01] }, 28, 16));
+    o.beakHead = hl(mergeG([upper, lower]), U, V, h, 0);
+    o.mouthHead = hl(wrap(ell(.05, .0032, .01, { p: [0, .0, -.002] }, 20, 12)), U, V, h, 0);
     o.tail = scaleG(sideFin([[.02, -.05], [-.07, -.07], [-.13, -.1], [-.12, 0], [-.13, .1], [-.07, .07], [.02, .05]], .05, .02), U); return o; },
   sal(G, V){ const U = V.U;
     const f = sideFin([[.02, -.05], [-.08, -.08], [-.16, -.15], [-.21, -.08], [-.22, 0], [-.21, .08], [-.16, .15], [-.08, .08], [.02, .05]], .04, .016);
@@ -357,7 +391,12 @@ const POST = {
   iggy(c){ const { G, V, U, M, addH, tail } = c; addH(G.feat.snoutHead, M.c(V.cream)); addH(G.feat.noseHead, M.c(0x1c1a18, { rough: .5 })); addH(G.feat.mouthHead, c.black);
     tail.position.set(.04 * U, .12 * U, -.3 * U); tail.add(new THREE.Mesh(G.feat.tail, M.plain)); },
   flip(c){ const { G, M, addH } = c; addH(G.feat.snoutHead, M.plain); addH(G.feat.mouthHead, c.black); },
-  reef(c){ const { G, V, U, M, addH, tail } = c; addH(G.feat.beakHead, M.c(V.beak)); tail.position.set(0, .2 * U, -.33 * U); tail.add(new THREE.Mesh(G.feat.tail, M.plain)); },
+  reef(c){ const { G, V, U, M, addH, tail } = c; addH(G.feat.beakHead, M.c(V.beak, { rough: .48, sheen: .22, sheenCol: 0xffffff }), 'beak'); addH(G.feat.mouthHead, M.c(0x3a1650, { rough: .6 }), 'mouthGap');
+    tail.position.set(0, .2 * U, -.33 * U); const rim = new THREE.Mesh(G.feat.tail, M.c(0xf0649c)); rim.scale.set(.8, 1.14, 1.14); rim.name = 'tailRim'; tail.add(rim); tail.add(new THREE.Mesh(G.feat.tail, M.c(0x3d8fe6)));
+    for(const s of [-1, 1]){ const sh = c.parts['sh' + s], arm = c.parts['arm' + s], pr = new THREE.Mesh(G.arm, M.c(0xf0649c));
+      pr.rotation.copy(arm.rotation); pr.position.copy(arm.position); pr.scale.copy(arm.scale); pr.scale.x *= .62; pr.scale.y *= 1.18; pr.scale.z *= 1.18; pr.name = 'pecRim';
+      sh.add(pr); sh.remove(arm); sh.add(arm); }
+  },
   sal(c){ const { G, U, M, tail } = c; tail.position.set(0, .36 * U, -.37 * U); tail.add(new THREE.Mesh(G.feat.tail, M.plain)); },
   coral(c){ const { G, V, U, M, head, tail } = c; const f = new THREE.Mesh(G.feat.fanHead, M.c(V.rust)); f.name = 'fan'; head.add(f); c.parts.fan = f;
     tail.position.set(0, .14 * U, -.33 * U); tail.add(new THREE.Mesh(G.feat.tail, M.c(V.rust))); },

@@ -145,7 +145,7 @@
 .craft-card img{width:100%;height:100%;object-fit:cover;display:block}
 
 /* ===== shop: cards tab ===== */
-.card-shop{display:flex;flex-direction:column;gap:8px}
+.card-shop{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding-bottom:8px}
 .pack-row{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
 .pack-tile{position:relative;font:inherit;color:#fff;cursor:pointer;border:3px solid var(--ink);border-radius:18px;padding:10px 14px;min-width:min(260px,100%);
   background:linear-gradient(160deg,#6a4cff,#c45cff 55%,#ff7ad9);box-shadow:0 5px 0 var(--ink);display:flex;flex-direction:column;align-items:center;gap:6px;text-shadow:0 2px 0 var(--ink)}

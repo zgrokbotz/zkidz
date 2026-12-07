@@ -13,7 +13,7 @@ import { renderCollection, closeTcgZoom, TCG_CARDS, TCG_BY_ID, migrateTcgCards, 
 import * as DROPS from './collection/drops.js?v=20261206-7';
 import { applyShiny, addGoldAura, addSparkles, tickVariant, removeVariantFx, goldPoseOf, hasShinySpec } from './collection/variants.js?v=20261206-7';
 import { syncLobbyChar, initLobbyChest } from './lobbyanim/lobbyanim.js?v=20261130-3';
-import { buildOllieV2, installOllieV2, setOllieVariant, OLLIE_PROFILES } from './ollie-v2.js?v=20261128-3';
+import { buildOllieV2, installOllieV2, setOllieVariant, OLLIE_PROFILES } from './ollie-v2.js?v=20261207-1';
 import { animateChar, triggerAnim } from './zkidz-anim.js?v=20261130-3';
 import { setupVisionScene, setVisionToneMapping, buildPedestal, addBlobShadow, VISION_ACES, VISION_EXPOSURE } from './zkidz-look.js?v=20261124-3';
 import { uTime, uOcc, patch, buildCoralGeos, buildMats, sandMaterial, CORAL_PAL, Instancer, coralHedge, kelp, godRays, specks, farReef, archway, mtx, MATS, CORAL_GEOS } from './gfx.js?v=20261124-3';
