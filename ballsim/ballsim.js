@@ -4,6 +4,11 @@
  * OUT. The last friend in the ring wins. Tap a favorite to cheer before the round.
  * Hidden variant (BS_VARIANT='strings' or window.__ballSimVariant='strings'): the
  * earlier fan-cut Last Ball Standing rules, kept in code to retune later. No kid-facing toggle.
+ * Rotation: the LAST BALL tile cycles BS_ROTATION round by round (ring, grav, ring, ...).
+ * 'grav' = heavy friends fall downward while the spinning ring wall drags them along.
+ * Add a future variant by giving it a case in variant()-aware code and one entry in
+ * BS_ROTATION. 'strings' is NOT in the rotation. The index lives in the save (P.rot).
+ * window.__ballSimVariant / openBallSim({variant}) force one variant for previews.
  * Our own mechanics; no copied art.
  *   import { openBallSim } from './ballsim/ballsim.js';
  *   openBallSim({ ECO, S, save, artUrl, chars, kit, sfxOn, onWin, onExit });
@@ -13,7 +18,8 @@
  * Own save key: zkidz_ballsim_v1. */
 import { INK, FONT, clamp, rand, hex, firstName, esc, injectCss, loadSave, writeSave, makeSfx, creditStarfish, payHtml, chestHtml, showModal, hideModal, toast, confetti, charMap, badge } from '../mini/mini.js?v=20261124-3';
 
-export const BS_VARIANT = 'ring';    // 'ring' ships as Last Ball. 'strings' is the hidden fan-cut variation (off by default; no kid-facing toggle). Flip via BS_VARIANT, openBallSim({variant:'strings'}), or window.__ballSimVariant.
+export const BS_VARIANT = 'ring';    // fallback variant. 'strings' stays hidden (not in the rotation). Force one with openBallSim({variant}) or window.__ballSimVariant.
+export const BS_ROTATION = ['ring','grav']; // ROTATION: one entry per Last Ball variant, played in order, round after round. Add a new variant here.
 // Ring (shipping Last Ball) — tunables grouped here
 export const BS_COUNT = 24;          // packed crowd (46 playable friends exist)
 export const BS_SPEED = 0.35;        // arena-radii per second
@@ -50,6 +56,48 @@ export const BS_STUCK_MAX = 16;
 export const BS_STUCK_GAP = 1.02;
 export const BS_STUCK_SPIN = 1.12;
 export const BS_STUCK_SPEED = 1.25;
+// Gravity ring (second Last Ball round in the rotation): heavy friends fall down; the spinning wall carries them
+export const GR_COUNT = 24;          // same roster size as Last Ball
+export const GR_RADIUS = 0.118;      // same portraits
+export const GR_WALL = 0.995;
+export const GR_GRAVITY = 2.6;       // downward accel (arena +y is down), units/s^2
+export const GR_RESTITUTION = 0.22;  // soft wall bounce — they feel heavy, not springy
+export const GR_FRICTION = 6.5;      // 1/s, how quickly contact tangent vel matches the spinning wall
+export const GR_TANGENTIAL = 1.0;    // wall tangent speed = spin * radius * this
+export const GR_DAMP = 0.22;         // light air drag so they do not skate forever
+export const GR_COL_REST = 0.32;     // inelastic ball-ball so the pile settles
+export const GR_KICK = 0.07;         // tiny jitter at GO — they mostly just fall
+export const GR_GAP = 0.30;          // slightly narrower than the bounce ring so a bottom pile is not scooped all at once
+export const GR_SPIN = 0.85;         // rad/s, ~7.4 s/rev
+export const GR_GAP_OPEN = 0.60;
+export const GR_GRACE = 0.55;
+export const GR_FINAL = 10;
+export const GR_FINAL_GAP = 0.30;
+export const GR_FINAL_SPIN = 0.85;
+export const GR_DUEL_GAP0 = 0.18;    // duel opening gap: too small to slip through, then it widens (tuned for a 10-15 s final duel)
+export const GR_HOLD = 0.8;          // after a pop with GR_HOLD_LEFT or fewer friends left, the gap seals this many seconds (no back-to-back exits)
+export const GR_HOLD_LEFT = 3;
+export const GR_DUEL_START = 6;
+export const GR_DUEL_MAX = 20;
+export const GR_DUEL_GAP = 0.62;
+export const GR_DUEL_SPIN = 1.0;
+export const GR_DUEL_SPEED = 1.0;
+export const GR_THIN_START = 6;
+export const GR_THIN_MAX = 12;
+export const GR_THIN_GAP = 0.52;
+export const GR_THIN_SPIN = 1.05;
+export const GR_THIN_SPEED = 1.0;
+export const GR_FINALE_START = 6;
+export const GR_FINALE_MAX = 12;
+export const GR_FINALE_STUCK_GAP = 0.50;
+export const GR_FINALE_STUCK_SPIN = 1.05;
+export const GR_FINALE_STUCK_SPEED = 1.0;
+export const GR_STUCK_START = 12;
+export const GR_STUCK_MAX = 20;
+export const GR_STUCK_GAP = 0.52;
+export const GR_STUCK_SPIN = 1.05;
+export const GR_STUCK_SPEED = 1.0;
+export const GR_BOUNCE_SFX = 0.40;   // only play a bounce if the impact is this hard
 // Hidden strings / fan-cut variation (not retuned; kept for a later re-release)
 export const SC_COUNT = 10;
 export const SC_STRINGS = 24;
@@ -84,17 +132,20 @@ export function bsPayout(favWon){
   return { finish, bonus, favWon:!!favWon, total:finish+bonus };
 }
 
-function variant(){
+function forcedVariant(){
   if(H && H.opts && H.opts.variant) return H.opts.variant;
   try{ if(typeof window!=='undefined' && window.__ballSimVariant) return window.__ballSimVariant; }catch(e){}
-  return BS_VARIANT;
+  return null;
 }
+function variant(){ return forcedVariant() || (H && H.rv) || BS_VARIANT; }
+function rotNow(){ const n=BS_ROTATION.length||1; return BS_ROTATION[(((H&&H.P&&H.P.rot)|0)%n+n)%n]||BS_VARIANT; }
 function isStrings(){ return variant()==='strings'; }
+function isGrav(){ return variant()==='grav'; }
 function rosterCount(){ return isStrings()?SC_COUNT:BS_COUNT; }
 function ballRadius(){ return isStrings()?SC_RADIUS:BS_RADIUS; }
 
 const SAVE_KEY='zkidz_ballsim_v1';
-const DEFAULTS={ v:1, plays:0, favWins:0 };
+const DEFAULTS={ v:1, plays:0, favWins:0, rot:0 };
 const BAKE_MAX=256, PAD=0.12, BALL_PX=192, POP_MS=700;
 const INK_N=0x16163a;
 
@@ -127,8 +178,8 @@ export function openBallSim(opts={}){
   H.raf=requestAnimationFrame(loop);
   window.__ballSim={ _owned:true, get H(){ return H; }, newRound, pickFav, startFight, posePick, poseBattle, poseWin, bsPayout, finish,
     ready:()=>!!(H && H.roster.length && H.roster.every(id=>H.ballsSpr.has(id))),
-    consts:{ BS_VARIANT, BS_COUNT, BS_SPEED, BS_SPEED_JITTER, BS_RADIUS, BS_WALL, BS_STEP, BS_GAP, BS_SPIN, BS_GAP_OPEN, BS_GRACE, BS_FINAL, BS_FINAL_GAP, BS_FINAL_SPIN, BS_OUTWARD, BS_SPEED_FLOOR, BS_DUEL_START, BS_DUEL_MAX, BS_DUEL_GAP, BS_DUEL_SPIN, BS_DUEL_SPEED, BS_THIN_START, BS_THIN_MAX, BS_THIN_GAP, BS_THIN_SPIN, BS_THIN_SPEED, BS_FINALE_START, BS_FINALE_MAX, SC_COUNT, SC_STRINGS, BAKE_MAX, BS_FINISH, BS_FAV_BONUS, BS_WIN_MIN_SECONDS },
-    variant, setVariant(v){ try{ window.__ballSimVariant=v; }catch(e){} if(H){ H.opts=H.opts||{}; H.opts.variant=v; } } };
+    consts:{ BS_VARIANT, BS_ROTATION, BS_COUNT, BS_SPEED, BS_SPEED_JITTER, BS_RADIUS, BS_WALL, BS_STEP, BS_GAP, BS_SPIN, BS_GAP_OPEN, BS_GRACE, BS_FINAL, BS_FINAL_GAP, BS_FINAL_SPIN, BS_OUTWARD, BS_SPEED_FLOOR, BS_DUEL_START, BS_DUEL_MAX, BS_DUEL_GAP, BS_DUEL_SPIN, BS_DUEL_SPEED, BS_THIN_START, BS_THIN_MAX, BS_THIN_GAP, BS_THIN_SPIN, BS_THIN_SPEED, BS_FINALE_START, BS_FINALE_MAX, GR_COUNT, GR_GRAVITY, GR_FRICTION, GR_GAP, GR_SPIN, GR_DUEL_GAP0, GR_DUEL_SPIN, GR_HOLD, GR_RESTITUTION, GR_DAMP, GR_COL_REST, GR_KICK, GR_GAP_OPEN, GR_GRACE, GR_FINAL, SC_COUNT, SC_STRINGS, BAKE_MAX, BS_FINISH, BS_FAV_BONUS, BS_WIN_MIN_SECONDS },
+    variant, isGrav, isStrings, setVariant(v){ try{ window.__ballSimVariant=v; }catch(e){} if(H){ H.opts=H.opts||{}; H.opts.variant=v; } } };
   return { close:closeBallSim };
 }
 export function closeBallSim(){
@@ -348,6 +399,7 @@ function pickRoster(prefer){
 function newRound(first){
   hideModal(H.root);
   H.fav=null; H.callout=null; H.balls=[]; H.fx=[]; H.frozen=false; H.fightT=0; H.paid=false;
+  H.rv=rotNow();
   resetFightClock();
   H.roster=pickRoster();
   H.bakeQ=H.roster.filter(id=>!H.ballsSpr.has(id));
@@ -404,6 +456,15 @@ function kickBalls(balls){
     }
     return;
   }
+  if(isGrav()){
+    const k=GR_KICK;
+    for(const b of list){
+      b.vx=(Math.random()-0.5)*2*k;
+      b.vy=(Math.random()-0.5)*k*0.4;
+      b.exiting=false;
+    }
+    return;
+  }
   for(const b of list){
     const a=Math.random()*Math.PI*2;
     const spd=BS_SPEED*(1-BS_SPEED_JITTER+Math.random()*2*BS_SPEED_JITTER);
@@ -418,7 +479,7 @@ function resetFightClock(){
   H.gapA=Math.random()*Math.PI*2;
   H.gapW=0;
   H.inside=Object.create(null);
-  H.stuckT=0;
+  H.stuckT=0; H.holdT=0;
   H.lastLeft=(H.balls&&H.balls.length)||rosterCount();
   H.fightT=0;
 }
@@ -432,7 +493,9 @@ function pickFav(id){
 function startFight(){
   if(!H || !H.fav) return;
   if(H.screen==='play'||H.screen==='go'||H.screen==='win') return;
-  H.P.plays=(H.P.plays|0)+1; writeSave(SAVE_KEY, H.P);
+  H.P.plays=(H.P.plays|0)+1;
+  if(!forcedVariant()) H.P.rot=((H.P.rot|0)+1)%Math.max(1,BS_ROTATION.length); // next round plays the next variant
+  writeSave(SAVE_KEY, H.P);
   H.balls=isStrings()?placeRing(H.roster, true):placePacked(H.roster, true);
   H.screen='go'; H.t=0; H.callout=null; H.fx=[]; H.frozen=false;
   H.gapW=0;
@@ -450,6 +513,7 @@ function inGap(ang, halfPad){
 function tickFight(dt){
   if(!H || H.frozen || H.screen!=='play') return;
   if(isStrings()){ tickStrings(dt); return; }
+  if(isGrav()){ tickGrav(dt); return; }
   const left=liveBalls().length;
   if(left!==H.lastLeft){ H.lastLeft=left; H.stuckT=0; }
   H.stuckT=(H.stuckT||0)+dt;
@@ -528,6 +592,104 @@ function stepPhysics(dt){
       a.x-=nx*ov/2; a.y-=ny*ov/2; b.x+=nx*ov/2; b.y+=ny*ov/2;
       const va=a.vx*nx+a.vy*ny, vb=b.vx*nx+b.vy*ny, dv=vb-va;
       a.vx+=dv*nx; a.vy+=dv*ny; b.vx-=dv*nx; b.vy-=dv*ny;
+    }
+  }
+}
+
+/* ================= gravity-ring sample: fall down + spinning-wall carry ================= */
+function tickGrav(dt){
+  if(!H || H.frozen || H.screen!=='play') return;
+  const left=liveBalls().length;
+  if(left!==H.lastLeft){ H.lastLeft=left; H.stuckT=0; if(left<=GR_HOLD_LEFT) H.holdT=GR_HOLD; }
+  H.stuckT=(H.stuckT||0)+dt; H.holdT=Math.max(0,(H.holdT||0)-dt);
+  const openU=Math.min(1, (H.fightT||0)/Math.max(0.05, GR_GAP_OPEN));
+  let gapW=GR_GAP*openU, spin=GR_SPIN, spdMul=1;
+  if(left<=GR_FINAL && left>2){
+    const u=Math.min(1, (GR_FINAL-left)/Math.max(1, GR_FINAL-3));
+    gapW=GR_GAP+(GR_FINAL_GAP-GR_GAP)*u;
+    spin=GR_SPIN+(GR_FINAL_SPIN-GR_SPIN)*u;
+  }
+  if(left<=2){ gapW=GR_DUEL_GAP0*openU; spin=GR_DUEL_SPIN; }
+  let rStart=GR_STUCK_START, rMax=GR_STUCK_MAX, rGap=GR_STUCK_GAP, rSpin=GR_STUCK_SPIN, rSpd=GR_STUCK_SPEED;
+  if(left<=2){ rStart=GR_DUEL_START; rMax=GR_DUEL_MAX; rGap=GR_DUEL_GAP; rSpin=GR_DUEL_SPIN; rSpd=GR_DUEL_SPEED; }
+  else if(left<=4){ rStart=GR_THIN_START; rMax=GR_THIN_MAX; rGap=GR_THIN_GAP; rSpin=GR_THIN_SPIN; rSpd=GR_THIN_SPEED; }
+  else if(left<=GR_FINAL){ rStart=GR_FINALE_START; rMax=GR_FINALE_MAX; rGap=GR_FINALE_STUCK_GAP; rSpin=GR_FINALE_STUCK_SPIN; rSpd=GR_FINALE_STUCK_SPEED; }
+  const stuck=H.stuckT||0;
+  if(stuck>rStart && rStart<1e8){
+    const u=Math.max(0, Math.min(1, (stuck-rStart)/Math.max(0.01, rMax-rStart)));
+    gapW=gapW+(rGap-gapW)*u;
+    spin=spin+(rSpin-spin)*u;
+    spdMul=1+u*(rSpd-1);
+  }
+  if(H.holdT>0) gapW=0;
+  H.gapW=gapW; H.spdMul=spdMul; H.gapSpin=spin;
+  H.gapA=(H.gapA||0)+spin*dt;
+  H.arenaWall=GR_WALL;
+  if(stuck>=rMax && rMax<1e8 && left>1){
+    const gapA=H.gapA||0;
+    const pair=liveBalls().slice().sort((a,b)=>{
+      const da=Math.abs(angDiff(Math.atan2(a.y,a.x), gapA));
+      const db=Math.abs(angDiff(Math.atan2(b.y,b.x), gapA));
+      return da-db || String(a.id).localeCompare(String(b.id));
+    });
+    popOut(pair[0]);
+    H.lastLeft=liveBalls().length; H.stuckT=0;
+    H.fightT=(H.fightT||0)+dt;
+    return;
+  }
+  stepGrav(dt);
+  H.fightT=(H.fightT||0)+dt;
+}
+function applyGravWall(b, d, lim, spin, dt){
+  const nx=b.x/d, ny=b.y/d;
+  const tx=-ny, ty=nx; // clockwise tangent in y-down arena space (matches gapA += spin)
+  const vn0=b.vx*nx+b.vy*ny;
+  let vn=vn0, vt=b.vx*tx+b.vy*ty;
+  const wallVt=(spin||0)*d*GR_TANGENTIAL;
+  if(vn>0) vn=-vn*GR_RESTITUTION;
+  const k=1-Math.exp(-GR_FRICTION*dt);
+  vt=vt+(wallVt-vt)*k;
+  b.vx=vn*nx+vt*tx;
+  b.vy=vn*ny+vt*ty;
+  b.x=nx*lim; b.y=ny*lim;
+  if(vn0>GR_BOUNCE_SFX && H.sfx && !H.reduceMotion) H.sfx.bounce();
+}
+function stepGrav(dt){
+  if(H.frozen || H.screen!=='play') return;
+  const wall=H.arenaWall||GR_WALL, list=liveBalls();
+  const spdMul=H.spdMul||1, spin=H.gapSpin||GR_SPIN;
+  const grace=(H.fightT||0)<GR_GRACE;
+  for(const b of list){
+    b.vy+=GR_GRAVITY*dt;
+    b.vx-=b.vx*GR_DAMP*dt;
+    b.vy-=b.vy*GR_DAMP*dt;
+    b.x+=b.vx*dt*spdMul; b.y+=b.vy*dt*spdMul;
+    const d=Math.hypot(b.x,b.y);
+    if(d<=1e-6) continue;
+    const ang=Math.atan2(b.y,b.x), lim=wall-b.r;
+    const pad=Math.asin(Math.min(1, b.r/Math.max(d, b.r)));
+    if(b.exiting && (H.gapW||0)<=0.02 && d<=wall) b.exiting=false; // a sealed gap pushes a half-out friend back in
+    if(b.exiting || (d>lim && inGap(ang, pad*0.8))){
+      b.exiting=true;
+      if(grace){
+        b.exiting=false;
+        applyGravWall(b, d, lim, spin, dt);
+        continue;
+      }
+      if(d>wall+b.r*0.4){ popOut(b); }
+      continue;
+    }
+    if(d>lim) applyGravWall(b, d, lim, spin, dt);
+  }
+  const list2=liveBalls(), e=GR_COL_REST;
+  for(let i=0;i<list2.length;i++) for(let j=i+1;j<list2.length;j++){
+    const a=list2[i], b=list2[j], dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy), min=a.r+b.r;
+    if(dist<min && dist>1e-6){
+      const nx=dx/dist, ny=dy/dist, ov=min-dist;
+      a.x-=nx*ov/2; a.y-=ny*ov/2; b.x+=nx*ov/2; b.y+=ny*ov/2;
+      const va=a.vx*nx+a.vy*ny, vb=b.vx*nx+b.vy*ny;
+      const j=(1+e)/2*(va-vb);
+      a.vx-=j*nx; a.vy-=j*ny; b.vx+=j*nx; b.vy+=j*ny;
     }
   }
 }
@@ -920,10 +1082,11 @@ function drawHud(ctx,w,h,L){
   }
   const left=liveBalls().length, bot=h-Math.max(22, L.safeB+18);
   if(H.screen==='pick'){
+    if(isGrav()) strokeText(ctx, 'Heavy round! Friends fall down', w/2, bot-28, 16, '#9be7ff');
     strokeText(ctx, 'Tap your favorite to cheer!', w/2, bot, 22, '#ffe25a');
   } else if(H.screen==='go'){
     const n=Math.max(1, Math.ceil(3-H.t));
-    strokeText(ctx, 'Stay inside the ring!', w/2, bot-28, 18, '#fff');
+    strokeText(ctx, isGrav()?'Heavy friends! Hold on tight!':'Stay inside the ring!', w/2, bot-28, 18, '#fff');
     strokeText(ctx, String(n), w/2, bot, 44, '#ffe25a');
   } else if(H.screen==='play'){
     if(left<=2){
@@ -961,7 +1124,7 @@ function poseBattle(opts={}){
   if(opts.ids && opts.ids.length) H.roster=pickRoster(opts.ids);
   ensureBakes(H.roster);
   H.bakeQ=[]; H.fav=opts.fav||H.roster[0]; H.frozen=true; H.screen='play'; H.t=8;
-  H.gapA=opts.gapA!=null?+opts.gapA:2.4; H.gapW=opts.gapW!=null?+opts.gapW:BS_GAP; H.acc=0;
+  H.gapA=opts.gapA!=null?+opts.gapA:(isGrav()?2.35:2.4); H.gapW=opts.gapW!=null?+opts.gapW:(isGrav()?GR_GAP:BS_GAP); H.acc=0;
   const src=opts.balls||[];
   if(src.length){
     H.balls=isStrings()?placeRing(H.roster, true):placePacked(H.roster, true);
@@ -973,6 +1136,14 @@ function poseBattle(opts={}){
       if(s.out){ b.live=false; b.popT=1; b.exiting=true; }
       if(s.exiting){ b.exiting=true; }
     }
+  } else if(isGrav()){
+    H.balls=placePacked(H.roster, true);
+    H.arenaWall=GR_WALL; H.spdMul=1; H.gapSpin=0; H.gapW=0; H.fightT=10;
+    const holdFrozen=H.frozen; H.frozen=false;
+    for(let i=0;i<Math.round(1.5/BS_STEP);i++) stepGrav(BS_STEP);
+    H.frozen=holdFrozen;
+    H.gapA=opts.gapA!=null?+opts.gapA:2.35;
+    H.gapW=opts.gapW!=null?+opts.gapW:GR_GAP;
   } else {
     H.balls=isStrings()?placeRing(H.roster, false):placePacked(H.roster, false);
   }
