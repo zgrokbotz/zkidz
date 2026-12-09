@@ -75,16 +75,52 @@ body[data-screen=chess] #rotate{display:none!important}
 #oceanChess .rc-pay b{color:#ffe25a;text-shadow:0 2px 0 var(--ink),1.5px 1.5px 0 var(--ink),-1.5px 1.5px 0 var(--ink),1.5px -1.5px 0 var(--ink),-1.5px -1.5px 0 var(--ink)}
 #oceanChess .rc-pay .zm-pay span{color:#fff}
 
-@media (min-width:720px) and (min-aspect-ratio:11/10){
-  #oceanChess .rc-main{flex-direction:row;align-items:center;justify-content:center;gap:18px;padding:8px 18px 16px}
-  #oceanChess .rc-side{display:flex;flex-direction:column;gap:8px;width:min(280px,32vw)}
-  #oceanChess .rc-frame{max-width:min(56vh,560px)}
+/* ===== Wide / landscape (desktop, landscape phones): the board fills ~88% of the viewport height.
+   The top bar floats over the background; mode buttons + status move into the side column beside the board. ===== */
+@media (orientation:landscape) and (min-width:700px){
+  #oceanChess{--rc-frame-pad:14px;--rc-gutter:18px;--rc-side-w:min(300px,30vw);--rc-toppad:64px;--rc-gap:clamp(10px,1.6vw,28px);
+    --rc-size:min(88vh, calc((100vw - var(--rc-side-w) - var(--rc-gap) - 20px)));
+    display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto minmax(0,1fr);align-content:center;justify-content:center;column-gap:var(--rc-gap);row-gap:8px;padding:6px 10px;box-sizing:border-box}
+  #oceanChess .zm-top{position:absolute;top:0;left:0;right:0}
+  #oceanChess .rc-main{display:contents}
+  #oceanChess .rc-frame{grid-column:1;grid-row:1 / span 3;align-self:center;justify-self:end;
+    width:var(--rc-size);height:var(--rc-size);max-width:none;
+    padding:var(--rc-frame-pad);box-sizing:border-box}
+  #oceanChess .rc-board-wrap{height:100%;padding:0 0 var(--rc-gutter) var(--rc-gutter);box-sizing:border-box}
+  #oceanChess .rc-board{height:100%;width:100%}
+  #oceanChess .rc-files{left:var(--rc-gutter);height:var(--rc-gutter);font-size:clamp(11px,1.5vh,18px)}
+  #oceanChess .rc-ranks{bottom:var(--rc-gutter);width:var(--rc-gutter);font-size:clamp(11px,1.5vh,18px)}
+  #oceanChess .rc-modes{grid-column:2;grid-row:1;justify-self:start;align-self:end;padding:calc(var(--rc-toppad) - 6px) 0 0;max-width:var(--rc-side-w);justify-content:flex-start}
+  #oceanChess .rc-status{grid-column:2;grid-row:2;justify-self:start;text-align:left;padding:0}
+  #oceanChess .rc-side{grid-column:2;grid-row:3;justify-self:start;align-self:start;display:flex;flex-direction:column;gap:10px;width:var(--rc-side-w)}
   #oceanChess .rc-benches{flex-direction:column;width:100%}
-  #oceanChess .rc-tools{padding-bottom:0}
+  #oceanChess .rc-legend{justify-content:flex-start;padding:0}
+  #oceanChess .rc-tools{justify-content:flex-start;padding:0}
+  #oceanChess .rc-mode{font-size:16px;padding:8px 12px 9px}
+  #oceanChess .rc-tools .zm-btn{font-size:16px;padding:9px 13px}
+  #oceanChess .rc-bench b{font-size:14px}
+  #oceanChess .rc-bench img{width:30px;height:30px}
+  #oceanChess.rc-2d .rc-bench img{width:26px;height:34px}
+  #oceanChess .rc-legend{font-size:13px}
+}
+/* short landscape phones (e.g. 844x390): keep the side column compact so nothing clips */
+@media (orientation:landscape) and (min-width:700px) and (max-height:500px){
+  #oceanChess{--rc-frame-pad:8px;--rc-gutter:14px;--rc-side-w:min(230px,30vw);--rc-toppad:56px;row-gap:4px;padding:48px 8px 6px;align-content:start}
+  #oceanChess .rc-frame{width:min(calc(100vh - 56px), calc(100vw - var(--rc-side-w) - var(--rc-gap) - 20px));height:min(calc(100vh - 56px), calc(100vw - var(--rc-side-w) - var(--rc-gap) - 20px))}
+  #oceanChess .zm-top{padding-top:4px}
+  #oceanChess .rc-title{font-size:18px}
+  #oceanChess .rc-sub{font-size:9px}
+  #oceanChess .rc-side{gap:5px}
+  #oceanChess .rc-legend{display:none}
+  #oceanChess .rc-mode{font-size:13px;padding:5px 9px 6px;min-width:52px}
+  #oceanChess .rc-tools .zm-btn{font-size:12px;padding:6px 8px;min-height:34px}
+  #oceanChess .rc-bstyle button{padding:5px 8px;font-size:12px}
+  #oceanChess .rc-status{font-size:13px}
+  #oceanChess .rc-bench{min-height:26px;padding:2px 6px}
+  #oceanChess .rc-bench img{width:20px;height:20px}
 }
 @media (max-height:500px){
   #oceanChess .rc-legend{display:none}
-  #oceanChess .rc-frame{padding:6px 6px 12px}
   #oceanChess .rc-tools .zm-btn{padding:6px 8px;font-size:12px}
 }
 

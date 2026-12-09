@@ -253,7 +253,7 @@ function pieceUrl(id, side){
 /* ================= open / close ================= */
 export function openReefChess(opts={}){
   if(H) closeReefChess();
-  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); injectCss('oceanChessCss','./chess.css', import.meta.url); }
+  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); if(!document.getElementById('oceanChessCss')){ const _l=document.createElement('link'); _l.id='oceanChessCss'; _l.rel='stylesheet'; _l.href=new URL('./chess.css?v=20261209-1', import.meta.url).href; document.head.appendChild(_l); } } // own cache tag for chess.css (mini's injectCss stamps its shared V); skips if already present (standalone inlines it)
   const root=document.createElement('div'); root.id='oceanChess'; root.className='zmini';
   const coins=(opts.S&&opts.S.coins)|0;
   const snd=(opts.sfxOn?opts.sfxOn():opts.S?.music!==false)?'🔊':'🔇';
@@ -725,7 +725,7 @@ function showPayModal(pay, reason, fromBack){
   ]:[];
   const farmNote=sessionIsBot()?'':`<p>Pass &amp; play doesn't earn starfish — try a bot game!</p>`;
   const mins=reefMinutes(activeMs());
-  const sub=leave?`You played ${mins} full minute${mins===1?'':'s'}.`:'';
+  const sub=leave&&sessionIsBot()?`You played ${mins} full minute${mins===1?'':'s'}.`:''; // 2P: no minutes line (it would suggest pay)
   showModal(H.root, `<div class="zm-card rc-pay"><div class="zm-ribbon ${cls}">${ribbon}</div>
     ${sub?`<p>${esc(sub)}</p>`:''}
     ${sessionIsBot()?payHtml(lines, (pay.earned!=null?pay.earned:pay.total)|0):farmNote}
