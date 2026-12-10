@@ -21,7 +21,7 @@ export {
 };
 
 const SAVE_KEY = 'zkidz_reefchess_v1';
-const DEFAULTS = { v:1, plays:0, wins:0, tutorial:0, board:'3d' };
+const DEFAULTS = { v:1, plays:0, wins:0, tutorial:0, board:'2d', boardPick:0 }; // board default = 2D Zharacters (Dec 10); boardPick=1 only after the kid taps the style toggle
 const FIG_NAME = { king:'Ollie the Otter', queen:'Bubbles the Axolotl', bishop:'Squirt the Squid', knight:'Coco the Seahorse', rook:'Pinchy the Crab', pawn:'Pip the Penguin' };
 const BAKE_MAX = 256, PAD = 0.12, PIECE_PX = 128;
 const AI_PAUSE = 380;
@@ -253,7 +253,7 @@ function pieceUrl(id, side){
 /* ================= open / close ================= */
 export function openReefChess(opts={}){
   if(H) closeReefChess();
-  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); if(!document.getElementById('oceanChessCss')){ const _l=document.createElement('link'); _l.id='oceanChessCss'; _l.rel='stylesheet'; _l.href=new URL('./chess.css?v=20261209-1', import.meta.url).href; document.head.appendChild(_l); } } // own cache tag for chess.css (mini's injectCss stamps its shared V); skips if already present (standalone inlines it)
+  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); if(!document.getElementById('oceanChessCss')){ const _l=document.createElement('link'); _l.id='oceanChessCss'; _l.rel='stylesheet'; _l.href=new URL('./chess.css?v=20261210-1', import.meta.url).href; document.head.appendChild(_l); } } // own cache tag for chess.css (mini's injectCss stamps its shared V); skips if already present (standalone inlines it)
   const root=document.createElement('div'); root.id='oceanChess'; root.className='zmini';
   const coins=(opts.S&&opts.S.coins)|0;
   const snd=(opts.sfxOn?opts.sfxOn():opts.S?.music!==false)?'🔊':'🔇';
@@ -285,7 +285,7 @@ export function openReefChess(opts={}){
           <button class="zm-btn blue" data-act="undo" type="button">↩ UNDO</button>
           <button class="zm-btn pink" data-act="new" type="button">✦ NEW</button>
           <button class="zm-btn gray" data-act="icons" type="button">♞ ICONS</button>
-          <span class="rc-bstyle" role="group" aria-label="Board style"><button type="button" data-board="3d">3D</button><button type="button" data-board="2d">2D</button></span>
+          <span class="rc-bstyle" role="group" aria-label="Board style"><button type="button" data-board="2d">2D</button><button type="button" data-board="3d">3D</button></span>
           <button class="zm-btn green" data-act="guide" type="button">📖 GUIDE</button>
         </div>
       </div>
@@ -302,7 +302,7 @@ export function openReefChess(opts={}){
     t0:0, paid:false, over:false, thinking:false, aiTimer:0,
     coral0:{}, deep0:{}, flipped:false
   };
-  H.board=H.P.board==='2d'?'2d':'3d';
+  H.board=savedBoard(H.P);
   bind();
   markBoard();
   markMode();
@@ -770,11 +770,17 @@ function doUndo(){
   render();
 }
 
-/* board style: '3d' = reef-friend token portraits (default), '2d' = Zharacters chess-piece characters */
+/* board style: '2d' = Zharacters chess-piece characters, black & white (default since Dec 10), '3d' = reef-friend token portraits.
+   A saved style counts only if the kid tapped the toggle (boardPick=1). Saves from before the flag existed are
+   treated as unpicked and get the new default, because the old code stored board:'3d' even when nobody chose it. */
+function savedBoard(Pp){
+  if(Pp && Pp.boardPick===1 && (Pp.board==='2d'||Pp.board==='3d')) return Pp.board;
+  return '2d';
+}
 function setBoard(b){
   if(!H) return;
   H.board=b==='2d'?'2d':'3d';
-  H.P.board=H.board; saveP();
+  H.P.board=H.board; H.P.boardPick=1; saveP();
   markBoard();
   if(H.ready) render();
 }

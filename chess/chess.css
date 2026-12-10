@@ -141,3 +141,10 @@ body[data-screen=chess] #rotate{display:none!important}
 #oceanChess.rc-2d .rc-bench img{border-radius:0;object-fit:contain;width:20px;height:26px}
 #oceanChess.rc-2d .rc-g-pics img{border-radius:10px;object-fit:contain;width:40px;height:48px;background:#eef6ff}
 #oceanChess.rc-2d:not(.rc-icons) .rc-glyph{display:none}
+
+/* Short landscape (e.g. 844x390) end summary: mini.css lays .zm-pay out in 2 CSS columns there, which makes the
+   "Time played" / "Captures" labels collide. Keep the chess pay panel as one column (scoped to Reef Chess only). */
+@media (max-height:500px){
+  #oceanChess .rc-pay .zm-pay{columns:auto}
+  #oceanChess .rc-pay .zm-pay .tot{border-top:2px dashed rgba(255,255,255,.4);margin-top:3px;padding-top:3px}
+}
