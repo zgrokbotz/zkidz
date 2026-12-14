@@ -14,8 +14,8 @@ import {
   RC_CAP_VALUE, reefMinutes, reefPay
 } from './rewards.js';
 import { FIG2D, FIG2D_H, FIG2D_A } from './pieces2d.js?v=20261208-1';
-import { ckFresh, ckMoves, ckMake, ckUnmake, ckOutcome, ckWinner, ckAlg, ckPickAi, CK_DRAW_PLIES } from './checkers.js?v=20261214-1';
-import { ckPay, ckMaxPay, CK_TIME_PER_MIN, CK_TIME_CAP, CK_CAP_PIECE, CK_KING_BONUS, CK_KING_CAP, CK_WIN_EASY, CK_WIN_MEDIUM, CK_WIN_PRO } from './checkers-rewards.js?v=20261214-1';
+import { ckFresh, ckMoves, ckMake, ckUnmake, ckOutcome, ckWinner, ckAlg, ckPickAi, CK_DRAW_PLIES } from './checkers.js?v=20261215-1';
+import { ckPay, ckMaxPay, CK_TIME_PER_MIN, CK_TIME_CAP, CK_CAP_PIECE, CK_KING_BONUS, CK_KING_CAP, CK_WIN_EASY, CK_WIN_MEDIUM, CK_WIN_PRO } from './checkers-rewards.js?v=20261215-1';
 
 export {
   RC_TIME_PER_MIN, RC_TIME_CAP, RC_CAP_PAWN, RC_CAP_KNIGHT, RC_CAP_BISHOP,
@@ -32,7 +32,7 @@ const CK_GUIDE = [
   ['Move','Friends step one square diagonally forward onto the dark squares.'],
   ['Jump!','Hop over a neighbor into the empty square behind it to take it. You MUST jump when you can — the glowing friends show who can.'],
   ['Keep going','If another jump is waiting after you land, keep hopping in the same turn.'],
-  ['King','Reach the far row and your friend becomes a King 👑. Kings move and jump forward AND backward.'],
+  ['King','Reach the far row and your friend becomes a King 👑. Kings FLY: they slide any distance along a diagonal, and can jump an enemy from far away, landing on any open square behind it.'],
   ['Win','Take every enemy friend, or leave them with no move. 40 moves each with no jump and no new piece moved is a draw.']
 ];
 const GUIDE_TEXT = {
@@ -262,7 +262,7 @@ function pieceUrl(id, side){
 /* ================= open / close ================= */
 export function openReefChess(opts={}){
   if(H) closeReefChess();
-  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); if(!document.getElementById('oceanChessCss')){ const _l=document.createElement('link'); _l.id='oceanChessCss'; _l.rel='stylesheet'; _l.href=new URL('./chess.css?v=20261214-1', import.meta.url).href; document.head.appendChild(_l); } } // own cache tag for chess.css (mini's injectCss stamps its shared V); skips if already present (standalone inlines it)
+  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); if(!document.getElementById('oceanChessCss')){ const _l=document.createElement('link'); _l.id='oceanChessCss'; _l.rel='stylesheet'; _l.href=new URL('./chess.css?v=20261215-1', import.meta.url).href; document.head.appendChild(_l); } } // own cache tag for chess.css (mini's injectCss stamps its shared V); skips if already present (standalone inlines it)
   const root=document.createElement('div'); root.id='oceanChess'; root.className='zmini';
   const coins=(opts.S&&opts.S.coins)|0;
   const snd=(opts.sfxOn?opts.sfxOn():opts.S?.music!==false)?'🔊':'🔇';
@@ -566,7 +566,7 @@ function render(){
     const who=ck?ckv.who[s]:H.who[s];
     const isLast=H.last && (s===H.last.from || s===H.last.to);
     const isHint=H.hint && (s===H.hint.from || s===H.hint.to || (H.hint.path && H.hint.path.includes(s)));
-    const cls=['rc-sq', dark?'dark':'', s===(ck?ckv.cur:H.sel)?'sel':'', isLast?'last':'', isHint?'hint':'', ck&&ckv.must.has(s)?'must':'', ck&&ckv.victims.has(s)?'victim':''].filter(Boolean).join(' ');
+    const cls=['rc-sq', dark?'dark':'', s===(ck?ckv.cur:H.sel)?'sel':'', isLast?'last':'', isHint?'hint':'', ck&&ckv.must.has(s)?'must':'', ck&&ckv.victims.has(s)?'victim':'', ck&&ckv.jumped.has(s)?'jumped':''].filter(Boolean).join(' ');
     const mv=legalTo.get(s);
     let marks='';
     if(mv){
@@ -933,18 +933,18 @@ function ckViewInfo(){
   const humanTurn=!H.over && !H.thinking && !H.baking && !(isBot() && H.st.stm!==W);
   const mustNow=humanTurn && all.length>0 && all[0].jump;
   const must=new Set(); if(mustNow && H.sel<0) for(const m of all) must.add(m.from);
-  const next=new Map(), victims=new Set();
+  const next=new Map(), victims=new Set(), jumped=new Set();
   let who=H.who, cur=H.sel;
   if(humanTurn && H.sel>=0){
     const cands=all.filter(m=>m.from===H.sel && H.ckPath.every((q,i)=>m.path[i]===q));
     for(const m of cands) if(m.path.length>k){ next.set(m.path[k], { cap:m.jump, flags:0 }); if(m.jump) victims.add(m.caps[k]); }
     if(k && cands.length){   // show the half-finished jump: the friend stands on its last landing, jumped friends are gone
       who=H.who.slice(); const mover=who[H.sel]; who[H.sel]=null;
-      for(let i=0;i<k;i++) who[cands[0].caps[i]]=null;
+      for(let i=0;i<k;i++) jumped.add(cands[0].caps[i]);   // jumped friends stay on the board (marked) until the chain ends
       cur=H.ckPath[k-1]; who[cur]=mover;
     }
   }
-  return { who, next, victims, must, cur, mustNow };
+  return { who, next, victims, must, cur, mustNow, jumped };
 }
 function ckTap(sq){
   const all=ckMoves(H.st), must=all.length>0 && all[0].jump;

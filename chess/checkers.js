@@ -1,10 +1,15 @@
-/* ZKIDZ Reef Checkers — pure rules + AI. No DOM. Standard American checkers (8x8, dark squares).
+/* ZKIDZ Reef Checkers — pure rules + AI. No DOM. Men: standard American checkers. Kings: FLYING kings (Dec 15, Zander's request).
    Same square numbering as chess/engine.js (sq = rank*8+file, a1 = 0), so it sits on the Reef Chess board.
    Dark squares are the ones where (file+rank) is even. Coral (W) starts on ranks 1-3 and moves up; Deep Sea (B) the other way.
    Pieces on the board: 1 = Coral man, 2 = Coral king, -1 = Deep man, -2 = Deep king.
-   Rules: men move one step diagonally forward; kings both ways; jumping is mandatory; multi-jumps must be completed;
-   a man that reaches the far row becomes a king and its turn ends; the side with no pieces or no moves loses;
-   draw after 40 moves each (CK_DRAW_PLIES) with no jump and no man moved (only kings shuffling). */
+   Men: move one step diagonally forward; jump an adjacent opponent into the empty square behind it; multi-jumps continue;
+        reaching the far row crowns the man and ends its turn.
+   Kings fly: slide any distance along a diagonal through empty squares. A king captures an opponent at any distance along a
+        diagonal when every square between is empty and the square directly beyond the opponent is empty; it may then land on ANY
+        empty square beyond that opponent until something blocks the diagonal. Chains continue while another capture is possible.
+        A captured piece stays on the board until the chain ends, blocks the diagonal, and can't be jumped twice in one chain.
+   Jumping is mandatory (any jump, not necessarily the longest). The side with no pieces or no moves loses.
+   Draw after 40 moves each (CK_DRAW_PLIES) with no jump and no man moved (only kings sliding). */
 export const CK_W = 1, CK_B = -1;
 export const MAN = 1, KING = 2;
 export const CK_DRAW_PLIES = 80;   // 40 moves by each side
@@ -33,23 +38,58 @@ export function ckFromRows(rows, stm = CK_W) {
   return { b, stm, quiet: 0, ply: 0 };
 }
 
-function jumpsFor(b, from, out) {
-  const p = b[from], side = p > 0 ? 1 : -1, king = Math.abs(p) === KING;
-  const dirs = king ? K_DIRS : (side > 0 ? W_DIRS : B_DIRS);
+const step = (sq, df, dr, n = 1) => {
+  const f = (sq & 7) + df * n, r = (sq >> 3) + dr * n;
+  return (f < 0 || f > 7 || r < 0 || r > 7) ? -1 : r * 8 + f;
+};
+
+/* Men: unchanged American jumps (adjacent opponent, landing right behind it). */
+function manJumps(b, from, out) {
+  const side = b[from] > 0 ? 1 : -1, dirs = side > 0 ? W_DIRS : B_DIRS;
   const caps = [], path = [];
   const rec = sq => {
     let found = false;
     for (const [df, dr] of dirs) {
-      const f = (sq & 7) + df, r = (sq >> 3) + dr, f2 = f + df, r2 = r + dr;
-      if (f2 < 0 || f2 > 7 || r2 < 0 || r2 > 7) continue;
-      const mid = r * 8 + f, land = r2 * 8 + f2, mp = b[mid];
+      const mid = step(sq, df, dr), land = step(sq, df, dr, 2);
+      if (land < 0) continue;
+      const mp = b[mid];
       if (!mp || (mp > 0) === (side > 0) || caps.includes(mid)) continue;
       if (b[land] !== 0 && land !== from) continue;
       found = true;
       caps.push(mid); path.push(land);
-      const crown = !king && (side > 0 ? r2 === 7 : r2 === 0);
-      if (crown || !rec(land)) out.push({ from, to: land, path: path.slice(), caps: caps.slice(), jump: true, crown, king });
+      const crown = side > 0 ? (land >> 3) === 7 : (land >> 3) === 0;
+      if (crown || !rec(land)) out.push({ from, to: land, path: path.slice(), caps: caps.slice(), jump: true, crown, king: false });
       caps.pop(); path.pop();
+    }
+    return found;
+  };
+  rec(from);
+}
+
+/* Flying kings. caps = pieces captured earlier in this chain: still on the board, act as blockers, cannot be jumped again. */
+function kingJumps(b, from, out) {
+  const side = b[from] > 0 ? 1 : -1;
+  const caps = [], path = [];
+  const rec = sq => {
+    let found = false;
+    for (const [df, dr] of K_DIRS) {
+      // slide over empty squares (the king's own start square is empty for it) until a piece
+      let n = 1, s = step(sq, df, dr);
+      while (s >= 0 && (b[s] === 0 || s === from) && !caps.includes(s)) { n++; s = step(sq, df, dr, n); }
+      if (s < 0 || caps.includes(s)) continue;
+      const p = b[s];
+      if ((p > 0) === (side > 0)) continue;            // own piece blocks
+      const beyond = step(sq, df, dr, n + 1);
+      if (beyond < 0 || !((b[beyond] === 0) || beyond === from) || caps.includes(beyond)) continue;   // need an empty square right behind it
+      // landings: every empty square from 'beyond' on, until blocked
+      let k = n + 1, land = beyond;
+      while (land >= 0 && (b[land] === 0 || land === from) && !caps.includes(land)) {
+        found = true;
+        caps.push(s); path.push(land);
+        if (!rec(land)) out.push({ from, to: land, path: path.slice(), caps: caps.slice(), jump: true, crown: false, king: true });
+        caps.pop(); path.pop();
+        k++; land = step(sq, df, dr, k);
+      }
     }
     return found;
   };
@@ -59,18 +99,29 @@ function jumpsFor(b, from, out) {
 /* all legal moves for the side to move. If any jump exists, only jumps are returned (mandatory capture). */
 export function ckMoves(st) {
   const b = st.b, side = st.stm, jumps = [];
-  for (let s = 0; s < 64; s++) { const p = b[s]; if (p && (p > 0) === (side > 0)) jumpsFor(b, s, jumps); }
+  for (let s = 0; s < 64; s++) {
+    const p = b[s]; if (!p || (p > 0) !== (side > 0)) continue;
+    if (Math.abs(p) === KING) kingJumps(b, s, jumps); else manJumps(b, s, jumps);
+  }
   if (jumps.length) return jumps;
   const out = [];
   for (let s = 0; s < 64; s++) {
     const p = b[s]; if (!p || (p > 0) !== (side > 0)) continue;
-    const king = Math.abs(p) === KING, dirs = king ? K_DIRS : (side > 0 ? W_DIRS : B_DIRS);
-    for (const [df, dr] of dirs) {
-      const f = (s & 7) + df, r = (s >> 3) + dr;
-      if (f < 0 || f > 7 || r < 0 || r > 7) continue;
-      const to = r * 8 + f;
-      if (b[to]) continue;
-      out.push({ from: s, to, path: [to], caps: [], jump: false, crown: !king && (side > 0 ? r === 7 : r === 0), king });
+    if (Math.abs(p) === KING) {
+      for (const [df, dr] of K_DIRS) {
+        for (let n = 1; ; n++) {
+          const to = step(s, df, dr, n);
+          if (to < 0 || b[to]) break;
+          out.push({ from: s, to, path: [to], caps: [], jump: false, crown: false, king: true });
+        }
+      }
+    } else {
+      const dirs = side > 0 ? W_DIRS : B_DIRS;
+      for (const [df, dr] of dirs) {
+        const to = step(s, df, dr);
+        if (to < 0 || b[to]) continue;
+        out.push({ from: s, to, path: [to], caps: [], jump: false, crown: side > 0 ? (to >> 3) === 7 : (to >> 3) === 0, king: false });
+      }
     }
   }
   return out;
@@ -120,7 +171,7 @@ export function ckCount(st) {
 }
 
 /* ---------------- AI ---------------- */
-const MAN_V = 100, KING_V = 165;
+const MAN_V = 100, KING_V = 210;
 export function ckEval(st) {           // from White's point of view
   const b = st.b; let sc = 0, wMat = 0, bMat = 0;
   const wk = [], bk = [], wAll = [], bAll = [];

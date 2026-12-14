@@ -17,4 +17,10 @@
   #oceanSwim .sw-card{width:min(520px,46vw)}
 }
 @media (max-height:500px){#oceanSwim .sw-hud2{top:auto;bottom:8px;left:auto;right:8px;transform:none}#oceanSwim .sw-help{font-size:14px;bottom:auto;top:62px}#oceanSwim .sw-card{padding:8px 12px 10px}#oceanSwim .sw-card .zm-title{font-size:30px}#oceanSwim .zm-hero small{font-size:12px}#oceanSwim .zm-sub{display:none}}
+/* "NEW LANE!" cue when a lane opens (a toast says it too) */
+#oceanSwim .sw-lane{position:absolute;z-index:6;left:50%;top:38%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;font-size:min(11vw,52px);line-height:1;color:#7dffb2;white-space:nowrap;pointer-events:none;text-shadow:0 4px 0 var(--ink),3px 3px 0 var(--ink),-3px 3px 0 var(--ink),3px -3px 0 var(--ink),-3px -3px 0 var(--ink)}
+#oceanSwim .sw-lane span{font-size:.9em}
+#oceanSwim .sw-lane.go{animation:swLane 2s ease-out both}
+@keyframes swLane{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}12%{transform:translate(-50%,-50%) scale(1.18);opacity:1}22%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{transform:translate(-50%,-80%) scale(1);opacity:0}}
+@media (max-height:500px){#oceanSwim .sw-lane{top:30%;font-size:34px}}
 body[data-screen=swim] #rotate{display:none!important}
