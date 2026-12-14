@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0a6fc2">
 <title>ZKIDZ – Ocean Maze</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦦</text></svg>">
-<link rel="stylesheet" href="style.css?v=20261206-4">
+<link rel="stylesheet" href="style.css?v=20261214-2">
 <link rel="stylesheet" href="collection/collection.css?v=20261206-8">
 <script>
 /* Safari 15 / iPadOS 15: CanvasRenderingContext2D.roundRect is Safari 16+. */
@@ -43,7 +43,8 @@
     <button class="sq" id="chestsBtn" data-open="chests"><span class="la-chest" aria-hidden="true"><i class="la-bob"><i class="la-wig"><i class="la-frame"><img class="la-chest-img" src="art/chest-common.jpg?v=20261124-7" alt="" draggable="false"></i></i><i class="la-sp s1"></i><i class="la-sp s2"></i><i class="la-sp s3"></i></i></span>CHESTS</button>
   </div>
   <div id="lobbyDock">
-  <div class="modes">
+  <div class="modes" id="modesGrid">
+    <button type="button" class="modes-head" id="modesHead" aria-expanded="true" aria-controls="modesGrid"><span class="modes-title">GAME MODE</span><span class="modes-cur" id="modesCur"></span><span class="modes-chev" aria-hidden="true"></span></button>
     <button class="mode sel" data-mode="maze" aria-label="Maze"><span class="mode-ic" aria-hidden="true">🌀</span><span class="mode-lb"><span class="mode-short">MAZE</span><span class="mode-full">MAZE</span></span></button>
     <button class="mode" data-mode="race" aria-label="Race"><span class="mode-ic" aria-hidden="true">🏁</span><span class="mode-lb"><span class="mode-short">RACE</span><span class="mode-full">RACE</span></span></button>
     <button class="mode" data-mode="cards" aria-label="Match Cards"><span class="mode-ic" aria-hidden="true">🃏</span><span class="mode-lb"><span class="mode-short">CARDS</span><span class="mode-full">MATCH CARDS</span></span></button>
@@ -113,6 +114,6 @@
 <div id="rotate">📱↻ Turn your phone sideways for the best fun!</div>
 <div id="toast"></div>
 <div id="musicBox" aria-hidden="true"></div>
-<script type="module" src="game.js?v=20261214-1"></script>
+<script type="module" src="game.js?v=20261214-2"></script>
 </body>
 </html>

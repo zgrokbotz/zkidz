@@ -815,3 +815,44 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
   .la-card .c3{transform:translate(0,0);z-index:1}
   .ward-door{transform:none}
 }
+
+/* ===== Game Mode section: "GAME MODE" header that collapses the game grid (preview 20261214-2) ===== */
+.modes::before{content:none!important;display:none!important}
+.modes-head{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*.8);width:100%;box-sizing:border-box;margin:0;padding:calc(var(--u)*.25) calc(var(--u)*.6);min-height:calc(var(--u)*3.2);border:0;border-radius:calc(var(--u)*1);background:transparent;color:#16163a;font-family:inherit;font-size:calc(var(--u)*2);line-height:1;letter-spacing:.04em;cursor:pointer;position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.modes-head .modes-title{opacity:.75}
+.modes-head .modes-cur{display:none;opacity:.95;color:#0a4f9c}
+.modes-head .modes-chev{display:inline-block;width:.62em;height:.62em;border-right:.2em solid #16163a;border-bottom:.2em solid #16163a;transform:translateY(-.15em) rotate(45deg);transition:transform .18s ease;opacity:.75;flex:none}
+.modes.collapsed .modes-head .modes-chev{transform:translateY(.15em) rotate(-135deg)}
+.modes.collapsed > .mode{display:none!important}
+.modes.collapsed .modes-head .modes-cur{display:inline}
+.modes.collapsed .modes-head .modes-cur::before{content:'· '}
+.modes-head:active{transform:translateY(1px)}
+.modes-head:focus-visible{outline:3px solid #0a6fc2;outline-offset:2px}
+/* portrait phones: header is a comfy tap target inside the dock */
+@media (orientation:portrait){
+  #lobbyDock .modes-head{min-height:34px;font-size:calc(var(--u)*1.75);padding:2px calc(var(--u)*.6)}
+}
+/* landscape phones: the old layout hid the MODE label; show the GAME MODE header so it can be tapped */
+@media (orientation:landscape) and (max-height:500px){
+  #lobby .modes-head{display:flex;min-height:30px;font-size:calc(var(--u)*1.6);padding:1px calc(var(--u)*.5)}
+}
+/* phone portrait header: keep long player names out from under the big ZKIDZ logo */
+@media (orientation:portrait) and (max-width:600px){
+  #lobby .top-left.profile{max-width:calc(50vw - 74px)}
+  #lobby .top-left.profile > div{min-width:0;max-width:100%}
+  #lobby .pname{font-size:calc(var(--u)*2.35);white-space:nowrap}
+}
+.modes-head{white-space:nowrap}
+/* landscape phones: CHESTS sits right above the game grid, so float the GAME MODE header as a small tab
+   over the top-left corner of the grid (the grid keeps its old size and 3 columns) */
+@media (orientation:landscape) and (max-height:500px){
+  #lobby .modes{overflow:visible}
+  #lobby .modes-head{position:absolute;left:0;bottom:calc(100% + 4px);width:auto;min-height:32px;padding:3px 12px;gap:7px;background:linear-gradient(#fff1cf,#ecd29a);border:calc(var(--u)*.4) solid var(--ink);border-radius:12px;box-shadow:0 3px 0 var(--ink);font-size:14px;z-index:5}
+  #lobby .modes.collapsed > .modes-head{position:relative;left:auto;bottom:auto;width:100%;border:0;background:transparent;box-shadow:none;padding:3px 6px}
+}
+/* small landscape phones: the level arrows reach under the game grid (already so before this change);
+   when collapsed, shrink the GAME MODE bar to its text and keep it right-aligned so it clears them */
+@media (orientation:landscape) and (max-height:500px) and (max-width:800px){
+  #lobby .modes.collapsed{width:auto;min-width:0}
+  #lobby .modes.collapsed > .modes-head{width:auto;padding:3px 16px}
+}
