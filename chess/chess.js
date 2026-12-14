@@ -1,4 +1,4 @@
-/* Reef Chess — ZKIDZ ocean arcade chess.
+/* Reef Chess — ZKIDZ ocean arcade chess (+ Reef Checkers on the same board, Dec 10: CHESS | CHECKERS toggle).
  *   import { openReefChess } from './chess/chess.js';
  *   openReefChess({ ECO, S, save, artUrl, chars, kit, sfxOn, onWin, onExit });
  * Own save key: zkidz_reefchess_v1. No leaderboard. */
@@ -14,6 +14,8 @@ import {
   RC_CAP_VALUE, reefMinutes, reefPay
 } from './rewards.js';
 import { FIG2D, FIG2D_H, FIG2D_A } from './pieces2d.js?v=20261208-1';
+import { ckFresh, ckMoves, ckMake, ckUnmake, ckOutcome, ckWinner, ckAlg, ckPickAi, CK_DRAW_PLIES } from './checkers.js?v=20261214-1';
+import { ckPay, ckMaxPay, CK_TIME_PER_MIN, CK_TIME_CAP, CK_CAP_PIECE, CK_KING_BONUS, CK_KING_CAP, CK_WIN_EASY, CK_WIN_MEDIUM, CK_WIN_PRO } from './checkers-rewards.js?v=20261214-1';
 
 export {
   RC_TIME_PER_MIN, RC_TIME_CAP, RC_CAP_PAWN, RC_CAP_KNIGHT, RC_CAP_BISHOP,
@@ -21,11 +23,18 @@ export {
 };
 
 const SAVE_KEY = 'zkidz_reefchess_v1';
-const DEFAULTS = { v:1, plays:0, wins:0, tutorial:0, board:'2d', boardPick:0 }; // board default = 2D Zharacters (Dec 10); boardPick=1 only after the kid taps the style toggle
+const DEFAULTS = { v:1, plays:0, wins:0, tutorial:0, board:'2d', boardPick:0, game:'chess', gamePick:0 }; // board default = 2D Zharacters (Dec 10); boardPick=1 only after the kid taps the style toggle; game='checkers' counts only with gamePick=1 (the kid tapped CHESS | CHECKERS)
 const FIG_NAME = { king:'Ollie the Otter', queen:'Bubbles the Axolotl', bishop:'Squirt the Squid', knight:'Coco the Seahorse', rook:'Pinchy the Crab', pawn:'Pip the Penguin' };
 const BAKE_MAX = 256, PAD = 0.12, PIECE_PX = 128;
 const AI_PAUSE = 380;
 const LEVELS = ['easy','medium','pro','2p'];
+const CK_GUIDE = [
+  ['Move','Friends step one square diagonally forward onto the dark squares.'],
+  ['Jump!','Hop over a neighbor into the empty square behind it to take it. You MUST jump when you can — the glowing friends show who can.'],
+  ['Keep going','If another jump is waiting after you land, keep hopping in the same turn.'],
+  ['King','Reach the far row and your friend becomes a King 👑. Kings move and jump forward AND backward.'],
+  ['Win','Take every enemy friend, or leave them with no move. 40 moves each with no jump and no new piece moved is a draw.']
+];
 const GUIDE_TEXT = {
   king:   'The friend you must keep safe. Walks one square in any direction, and can castle with a rook when the path is clear.',
   queen:  'The strongest friend on the reef. Zooms any number of squares in a straight line or on a diagonal, as long as the path is open.',
@@ -253,13 +262,13 @@ function pieceUrl(id, side){
 /* ================= open / close ================= */
 export function openReefChess(opts={}){
   if(H) closeReefChess();
-  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); if(!document.getElementById('oceanChessCss')){ const _l=document.createElement('link'); _l.id='oceanChessCss'; _l.rel='stylesheet'; _l.href=new URL('./chess.css?v=20261210-1', import.meta.url).href; document.head.appendChild(_l); } } // own cache tag for chess.css (mini's injectCss stamps its shared V); skips if already present (standalone inlines it)
+  if(!opts.noCss){ injectCss('zkMiniCss','../mini/mini.css', import.meta.url); if(!document.getElementById('oceanChessCss')){ const _l=document.createElement('link'); _l.id='oceanChessCss'; _l.rel='stylesheet'; _l.href=new URL('./chess.css?v=20261214-1', import.meta.url).href; document.head.appendChild(_l); } } // own cache tag for chess.css (mini's injectCss stamps its shared V); skips if already present (standalone inlines it)
   const root=document.createElement('div'); root.id='oceanChess'; root.className='zmini';
   const coins=(opts.S&&opts.S.coins)|0;
   const snd=(opts.sfxOn?opts.sfxOn():opts.S?.music!==false)?'🔊':'🔇';
   root.innerHTML=`
     <div class="zm-top"><button class="zm-btn blue zm-back" aria-label="Back">◀</button><div class="rc-title-bar"><div class="zm-title rc-title">REEF CHESS</div><div class="rc-sub">Coral Reef vs Deep Sea</div></div><div class="zm-right"><div class="zm-pill"><span class="zm-coin"></span><b class="zm-coins">${coins}</b></div><button class="zm-btn gray zm-snd" aria-label="Sound">${snd}</button></div></div>
-    <div class="rc-modes">${LEVELS.map(lv=>`<button class="rc-mode" data-lv="${lv}" type="button">${lv==='2p'?'2P':lv.toUpperCase()}</button>`).join('')}</div>
+    <div class="rc-modes"><div class="rc-gwrap"><span class="rc-gstyle" role="group" aria-label="Game"><button type="button" data-game="chess">CHESS</button><button type="button" data-game="checkers">CHECKERS</button></span></div>${LEVELS.map(lv=>`<button class="rc-mode" data-lv="${lv}" type="button">${lv==='2p'?'2P':lv.toUpperCase()}</button>`).join('')}</div>
     <div class="rc-status" id="rcStatus">Gathering the reef friends…</div>
     <div class="rc-main">
       <div class="rc-frame">
@@ -279,6 +288,7 @@ export function openReefChess(opts={}){
           <span><i class="lg-cap"></i>capture</span>
           <span><i class="lg-last"></i>last move</span>
           <span><i class="lg-hint"></i>coach hint</span>
+          <span class="rc-lg-ck"><i class="lg-must"></i>must jump</span>
         </div>
         <div class="rc-tools">
           <button class="zm-btn yellow" data-act="hint" type="button">💡 HINT</button>
@@ -300,11 +310,13 @@ export function openReefChess(opts={}){
     level:'easy', st:null, who:new Array(64).fill(null), hist:[],
     sel:-1, legal:[], last:null, hint:null, icons:false,
     t0:0, paid:false, over:false, thinking:false, aiTimer:0,
-    coral0:{}, deep0:{}, flipped:false
+    coral0:{}, deep0:{}, flipped:false, ckPath:[], pendingGame:null
   };
   H.board=savedBoard(H.P);
+  H.game=savedGame(H.P);
   bind();
   markBoard();
+  markGame();
   markMode();
   syncCoins();
   assignTeams();
@@ -322,6 +334,7 @@ function bind(){
     H.sfx.click();
   };
   r.querySelectorAll('.rc-mode').forEach(b=>b.onclick=()=>{ H.sfx.click(); requestLevel(b.dataset.lv); });
+  r.querySelectorAll('.rc-gstyle [data-game]').forEach(b=>b.onclick=()=>{ H.sfx.click(); requestGame(b.dataset.game); });
   r.querySelectorAll('.rc-bstyle [data-board]').forEach(b=>b.onclick=()=>{ H.sfx.click(); setBoard(b.dataset.board); });
   r.querySelectorAll('.rc-tools [data-act]').forEach(b=>b.onclick=()=>{
     const a=b.dataset.act;
@@ -358,6 +371,19 @@ function hook(){
       render();
     },
     playLan:(a,b)=>{ if(!H||!H.st) return false; const m=findMove(H.st, a|0, b|0); if(!m) return false; playMove(m); return true; },
+    setGame:g=>H&&requestGame(g),
+    game:()=>H&&H.game,
+    ckPlayPath:(from,path)=>{ if(!H||H.game!=='checkers') return false; const m=ckMoves(H.st).find(x=>x.from===from&&x.path.length===path.length&&x.path.every((q,i)=>q===path[i])); if(!m) return false; playMove(m); return true; },
+    ckPose:rows=>{ // test/screenshot helper: put a checkers position on the board (rows: rank 8 first; w W b B .)
+      if(!H||!H.ready||H.game!=='checkers') return false;
+      clearTimeout(H.aiTimer); H.thinking=false; newGame(true);
+      const ids=ckIds(), used={ [W]:0, [B]:0 };
+      H.st.b.fill(0); H.who=new Array(64).fill(null);
+      rows.forEach((row,i)=>{ const r=7-i; for(let f=0;f<8;f++){ const c=row[f], sq=r*8+f; if(!c||!'wWbB'.includes(c)) continue;
+        const side=(c==='w'||c==='W')?W:B, king=(c==='W'||c==='B'); H.st.b[sq]=side*(king?2:1); H.who[sq]={ id:ids[side][used[side]++%12], typ:P, side, king }; } });
+      H.st.stm=W; H.st.quiet=0; H.hist=[]; H.sel=-1; ckReset(); H.last=null; H.hint=null; render(); return true;
+    },
+    ckMax:lv=>ckMaxPay(lv),
     payPreview:()=>H&&previewPay(false),
     activeMs:()=>H&&activeMs(),
     sessionLevel:()=>H&&H.sessLevel
@@ -427,11 +453,17 @@ function newGame(skipPay){
   clearTimeout(H.aiTimer);
   H.pendingLevel=null;
   hideModal(H.root);
-  H.st=fresh();
   H.who=new Array(64).fill(null);
-  for(const [sq,typ] of CORAL_SLOTS) H.who[sq]={ id:H.coral0[sq], typ, side:W };
-  for(const [sq,typ] of DEEP_SLOTS) H.who[sq]={ id:H.deep0[sq], typ, side:B };
-  H.hist=[]; H.sel=-1; H.legal=[]; H.last=null; H.hint=null;
+  if(H.game==='checkers'){
+    H.st=ckFresh();
+    const ids=ckIds(), used={ [W]:0, [B]:0 };
+    for(let s=0;s<64;s++){ const p=H.st.b[s]; if(!p) continue; const side=p>0?W:B; H.who[s]={ id:ids[side][used[side]++], typ:P, side, king:false }; }
+  } else {
+    H.st=fresh();
+    for(const [sq,typ] of CORAL_SLOTS) H.who[sq]={ id:H.coral0[sq], typ, side:W };
+    for(const [sq,typ] of DEEP_SLOTS) H.who[sq]={ id:H.deep0[sq], typ, side:B };
+  }
+  H.hist=[]; H.sel=-1; H.legal=[]; ckReset(); H.last=null; H.hint=null;
   H.t0=Date.now(); H.paid=false; H.over=false; H.thinking=false;
   H.sessLevel=H.level;            // the mode this session STARTED in; pay always uses it (2P sessions never pay)
   H.actMs=0; H.actAnchor=null; H.actTick=nowMs(); H.actVis=tabVisible(); // active-play clock
@@ -488,12 +520,22 @@ function setStatus(t, cls){
   el.className='rc-status'+(cls?(' '+cls):'');
 }
 
+/* one result shape for both games: 'mate' = somebody won (checkers: the side to move has no pieces or no moves), 'draw'/'stalemate' = a draw */
+function gOutcome(){
+  if(H.game==='checkers'){ const r=ckOutcome(H.st); return r==='win'?'mate':r; }
+  return outcome(H.st);
+}
+function gWinner(res){
+  if(H.game==='checkers') return res==='mate'?ckWinner(H.st,'win'):0;
+  return winnerOf(H.st, res);
+}
 function statusText(){
   if(!H.st) return '';
   if(H.thinking) return 'Team Deep Sea is thinking…';
-  const res=outcome(H.st);
+  if(H.game==='checkers') return ckStatus();
+  const res=gOutcome();
   if(res==='mate'){
-    const w=winnerOf(H.st, res);
+    const w=gWinner(res);
     return w===W ? 'Checkmate! Team Coral Reef wins!' : 'Checkmate! Team Deep Sea wins!';
   }
   if(res==='stalemate' || res==='draw') return res==='draw' ? 'Draw — 50-move rule.' : 'Stalemate — it\'s a draw!';
@@ -514,15 +556,17 @@ function render(){
   const order=[];
   if(H.flipped){ for(let r=0;r<8;r++) for(let f=7;f>=0;f--) order.push(sqOf(f,r)); }
   else { for(let r=7;r>=0;r--) for(let f=0;f<8;f++) order.push(sqOf(f,r)); }
+  const ck=H.game==='checkers', ckv=ck?ckViewInfo():null;
   const legalTo=new Map();
-  for(const m of H.legal) legalTo.set(m.to, m);
+  if(ck){ for(const [q,v] of ckv.next) legalTo.set(q, v); }
+  else for(const m of H.legal) legalTo.set(m.to, m);
   let html='';
   for(const s of order){
     const dark=(fileOf(s)+rankOf(s))%2===0;
-    const who=H.who[s];
+    const who=ck?ckv.who[s]:H.who[s];
     const isLast=H.last && (s===H.last.from || s===H.last.to);
-    const isHint=H.hint && (s===H.hint.from || s===H.hint.to);
-    const cls=['rc-sq', dark?'dark':'', s===H.sel?'sel':'', isLast?'last':'', isHint?'hint':''].filter(Boolean).join(' ');
+    const isHint=H.hint && (s===H.hint.from || s===H.hint.to || (H.hint.path && H.hint.path.includes(s)));
+    const cls=['rc-sq', dark?'dark':'', s===(ck?ckv.cur:H.sel)?'sel':'', isLast?'last':'', isHint?'hint':'', ck&&ckv.must.has(s)?'must':'', ck&&ckv.victims.has(s)?'victim':''].filter(Boolean).join(' ');
     const mv=legalTo.get(s);
     let marks='';
     if(mv){
@@ -533,10 +577,11 @@ function render(){
     if(who){
       const typ=who.typ, side=who.side;
       const url=pieceUrl(who.id, side);
-      const gl=GLYPH[typ]?.[side]||'';
+      const gl=ck?(who.king?(side===W?'♔':'♚'):(side===W?'○':'●')):(GLYPH[typ]?.[side]||'');
+      const kc=ck&&who.king?'<i class="rc-crown">♛</i>':'', pc='rc-piece'+(kc?' rc-king':'');
       piece=H.board==='2d'
-        ? `<span class="rc-piece">${figHtml(typ, side)}<i class="rc-glyph">${gl}</i></span>`
-        : `<span class="rc-piece">${url?`<img alt="" src="${url}">`:''}<i class="rc-glyph">${gl}</i></span>`;
+        ? `<span class="${pc}">${figHtml(typ, side)}${kc}<i class="rc-glyph">${gl}</i></span>`
+        : `<span class="${pc}">${url?`<img alt="" src="${url}">`:''}${kc}<i class="rc-glyph">${gl}</i></span>`;
     }
     html+=`<button type="button" class="${cls}" data-sq="${s}" aria-label="${alg(s)}">${marks}${piece}</button>`;
   }
@@ -547,10 +592,11 @@ function render(){
   const ranks=H.flipped?[1,2,3,4,5,6,7,8]:[8,7,6,5,4,3,2,1];
   H.root.querySelector('#rcRanks').innerHTML=ranks.map(n=>`<span>${n}</span>`).join('');
   renderBenches();
-  setStatus(statusText(), H.over?(winnerOf(H.st, outcome(H.st))===W?'win':''):(inCheck(H.st)?'warn':''));
+  setStatus(statusText(), H.over?(gWinner(gOutcome())===W?'win':''):(ck?(ckv.mustNow?'warn':''):(inCheck(H.st)?'warn':'')));
 }
 
 function renderBenches(){
+  if(H.game==='checkers') return ckBenches();
   const coral=[], deep=[];
   for(const rec of H.hist){
     const cap=rec.m.cap;
@@ -569,6 +615,7 @@ function renderBenches(){
 function onTap(sq){
   if(!H||!H.ready||H.over||H.thinking||H.baking) return;
   if(isBot() && H.st.stm!==W) return;
+  if(H.game==='checkers') return ckTap(sq);
   const piece=H.st.b[sq];
   if(H.sel>=0){
     const m=H.legal.find(x=>x.to===sq);
@@ -626,6 +673,7 @@ function quietPlay(from,to){
 }
 
 function playMove(m){
+  if(H.game==='checkers') return ckPlay(m);
   const whoBefore=snapshotWho();
   const u=makeMove(H.st, m);
   const capturedId=applyWho(m);
@@ -637,7 +685,7 @@ function playMove(m){
   else if(m.flags&F_PROMO) H.sfx.star(2);
   else H.sfx.ding(H.hist.length);
   render();
-  const res=outcome(H.st);
+  const res=gOutcome();
   if(res){ endGame(res); return; }
   if(isBot() && H.st.stm===B){
     H.thinking=true; setStatus(statusText());
@@ -649,17 +697,17 @@ function playMove(m){
 
 function runAi(){
   if(!H||H.over) return;
-  const m=pickAi(H.st, H.level);
+  const m=H.game==='checkers'?ckPickAi(H.st, H.level):pickAi(H.st, H.level);
   H.thinking=false;
-  if(!m){ endGame(outcome(H.st)||'stalemate'); return; }
+  if(!m){ endGame(gOutcome()||'stalemate'); return; }
   playMove(m);
 }
 
 function endGame(res){
   H.over=true; H.thinking=false; H.sel=-1; H.legal=[];
   render();
-  const won=res==='mate' && winnerOf(H.st, res)===W;
-  const lost=res==='mate' && winnerOf(H.st, res)===B;
+  const won=res==='mate' && gWinner(res)===W;
+  const lost=res==='mate' && gWinner(res)===B;
   if(won){ H.sfx.win(); confetti(H.root, 40); H.P.wins=(H.P.wins|0)+1; saveP(); }
   else if(lost) H.sfx.soft();
   else H.sfx.ding(3);
@@ -676,6 +724,12 @@ function playerCaptureSum(){
 }
 
 function previewPay(won){
+  if(H.game==='checkers'){
+    let caps=0, kings=0;
+    for(const rec of H.hist){ if(rec.side!==W) continue; caps+=rec.m.caps.length; if(rec.m.crown) kings++; }
+    return ckPay({ versus:sessionIsBot()?'bot':'2p', minutes:reefMinutes(activeMs()), captures:caps, kings,
+      won:!!won && sessionIsBot(), level:H.sessLevel||H.level });
+  }
   return reefPay({
     versus:sessionIsBot()?'bot':'2p',
     minutes:reefMinutes(activeMs()),
@@ -690,8 +744,8 @@ function settle(reason, stayForModal, fromBack){
     if(fromBack) showPayModal(previewPay(false), reason, true);
     return;
   }
-  const res=outcome(H.st);
-  const won=res==='mate' && winnerOf(H.st, res)===W;
+  const res=gOutcome();
+  const won=res==='mate' && gWinner(res)===W;
   // mid-game leave never includes a win bonus; a finished game pays the win only if Coral won
   const pay=previewPay(reason==='end' && won);
   H.paid=true;
@@ -708,9 +762,9 @@ function settle(reason, stayForModal, fromBack){
 }
 
 function showPayModal(pay, reason, fromBack){
-  const res=outcome(H.st);
-  const won=res==='mate' && winnerOf(H.st, res)===W;
-  const lost=res==='mate' && winnerOf(H.st, res)===B;
+  const res=gOutcome();
+  const won=res==='mate' && gWinner(res)===W;
+  const lost=res==='mate' && gWinner(res)===B;
   const draw=res==='stalemate'||res==='draw';
   const leave=reason==='leave' && !H.over;
   let ribbon='GAME OVER', cls='';
@@ -718,11 +772,16 @@ function showPayModal(pay, reason, fromBack){
   else if(won) ribbon='TEAM CORAL WINS!';
   else if(lost){ ribbon='TEAM DEEP SEA WINS'; cls='pink'; }
   else if(draw) ribbon="IT'S A DRAW!";
-  const lines=sessionIsBot()?[
+  const lines=sessionIsBot()?(H.game==='checkers'?[
+    ['⏱ Time played', pay.time],
+    ['🍴 Jumps', pay.captures],
+    ['👑 Kings made', pay.kings],
+    ['★ Win bonus', pay.win]
+  ]:[
     ['⏱ Time played', pay.time],
     ['🍴 Captures', pay.captures],
     ['★ Win bonus', pay.win]
-  ]:[];
+  ]):[];
   const farmNote=sessionIsBot()?'':`<p>Pass &amp; play doesn't earn starfish — try a bot game!</p>`;
   const mins=reefMinutes(activeMs());
   const sub=leave&&sessionIsBot()?`You played ${mins} full minute${mins===1?'':'s'}.`:''; // 2P: no minutes line (it would suggest pay)
@@ -734,17 +793,19 @@ function showPayModal(pay, reason, fromBack){
       ${fromBack||leave?`<button class="zm-btn blue big" data-act="lobby">◀ LOBBY</button><button class="zm-btn yellow" data-act="again">PLAY AGAIN</button>`
         :`<button class="zm-btn yellow big" data-act="again">PLAY AGAIN</button><button class="zm-btn blue" data-act="lobby">◀ LOBBY</button>`}
     </div></div>`, {
-    again:()=>{ H.sfx.click(); hideModal(H.root); if(H.pendingLevel){ H.level=H.pendingLevel; H.pendingLevel=null; markMode(); } newGame(true); },
+    again:()=>{ H.sfx.click(); hideModal(H.root); if(H.pendingLevel){ H.level=H.pendingLevel; H.pendingLevel=null; markMode(); } if(H.pendingGame) applyGame(H.pendingGame); newGame(true); },
     lobby:()=>{ H.sfx.click(); exitToLobby(); }
   });
 }
 
 function doHint(){
   if(!H.ready||H.over||H.thinking) return;
-  const m=pickAi(H.st, H.level==='pro'?'pro':'medium');
+  const lv=H.level==='pro'?'pro':'medium', ck=H.game==='checkers';
+  const m=ck?ckPickAi(H.st, lv):pickAi(H.st, lv);
   if(!m){ toast(H.root, 'No moves left!', 1200); return; }
   H.hint={ from:m.from, to:m.to };
-  toast(H.root, `Coach hint: ${alg(m.from)} → ${alg(m.to)}`, 1600);
+  if(ck){ H.hint.path=m.path; H.sel=-1; H.ckPath=[]; }
+  toast(H.root, ck?`Coach hint: ${[m.from,...m.path].map(ckAlg).join(' → ')}${m.jump?' (jump!)':''}`:`Coach hint: ${alg(m.from)} → ${alg(m.to)}`, 1800);
   render();
 }
 
@@ -758,12 +819,12 @@ function doUndo(){
   const pop=()=>{
     const rec=H.hist.pop();
     if(!rec) return;
-    unmakeMove(H.st, rec.u);
+    if(H.game==='checkers') ckUnmake(H.st, rec.u); else unmakeMove(H.st, rec.u);
     revertWho(rec);
   };
   pop();
   if(isBot() && H.hist.length && H.st.stm===B) pop(); // undo the bot reply too, back to the player's turn
-  H.over=false; H.paid=false; H.sel=-1; H.legal=[]; H.hint=null;
+  H.over=false; H.paid=false; H.sel=-1; H.legal=[]; ckReset(); H.hint=null;
   const last=H.hist[H.hist.length-1];
   H.last=last?{ from:last.m.from, to:last.m.to }:null;
   hideModal(H.root);
@@ -800,6 +861,7 @@ function toggleIcons(){
 }
 
 function openGuide(){
+  if(H.game==='checkers') return ckGuide();
   const typOrder=[[KING,'king'],[QUEEN,'queen'],[ROOK,'rook'],[BISHOP,'bishop'],[N,'knight'],[P,'pawn']];
   const findId=(map, typ)=>{
     const slots=map===H.coral0?CORAL_SLOTS:DEEP_SLOTS;
@@ -824,6 +886,140 @@ function openGuide(){
       </div></div>`;
   }
   showModal(H.root, `<div class="zm-card rc-guide"><h2>CRITTER GUIDE</h2>
+    <p style="text-align:center;margin:0 0 6px">Team Coral Reef vs Team Deep Sea</p>
+    <div class="rc-g-list">${rows}</div>
+    <div class="zm-btns"><button class="zm-btn yellow big" data-act="ok">GOT IT</button></div></div>`,
+    { ok:()=>hideModal(H.root) });
+}
+
+/* ================= REEF CHECKERS =================
+   Same board, frame, layout, bots (Easy/Medium/Pro/2P), hint, undo, pearls, 2D/3D styles and active-play pay clock as chess.
+   Rules + bot: chess/checkers.js (pure). Pay proposal: chess/checkers-rewards.js. Chess code paths are untouched when H.game==='chess'.
+   A turn is a whole jump chain: tap the friend, tap each landing pearl in turn (the half-finished jump is shown on the board). */
+function savedGame(Pp){ return (Pp && Pp.gamePick===1 && Pp.game==='checkers') ? 'checkers' : 'chess'; }
+function ckReset(){ if(H) H.ckPath=[]; }
+function ckIds(){
+  const take=(slots,map)=>slots.map(([sq])=>map[sq]).filter(Boolean);
+  return { [W]:take(CORAL_SLOTS,H.coral0).slice(0,12), [B]:take(DEEP_SLOTS,H.deep0).slice(0,12) };
+}
+function markGame(){
+  const ck=H.game==='checkers';
+  H.root.classList.toggle('rc-ck', ck);
+  H.root.querySelectorAll('.rc-gstyle [data-game]').forEach(b=>b.classList.toggle('on', b.dataset.game===H.game));
+  const t=H.root.querySelector('.rc-title'); if(t) t.textContent=ck?'REEF CHECKERS':'REEF CHESS';
+  const bd=H.root.querySelector('#rcBoard'); if(bd) bd.setAttribute('aria-label', ck?'Checkers board':'Chess board');
+  const ic=H.root.querySelector('[data-act=icons]'); if(ic) ic.textContent=ck?'● ICONS':'♞ ICONS';
+}
+function applyGame(g){
+  H.game=g==='checkers'?'checkers':'chess'; H.pendingGame=null;
+  H.P.game=H.game; H.P.gamePick=1; saveP();   // explicit pick, like boardPick
+  markGame();
+}
+function requestGame(g){
+  if(!H||(g!=='chess'&&g!=='checkers')) return;
+  if(g===H.game && !H.pendingGame) return;
+  if(H.hist.length && !H.over && !H.paid){
+    showModal(H.root, `<div class="zm-card"><div class="zm-ribbon">SWITCH GAME?</div>
+      <p>Start a new ${g==='checkers'?'Checkers':'Chess'} game? This game will be scored as a leave.</p>
+      <div class="zm-btns"><button class="zm-btn yellow big" data-act="ok">SWITCH</button><button class="zm-btn blue" data-act="no">KEEP PLAYING</button></div></div>`,
+      { ok:()=>{ hideModal(H.root); settle('leave'); H.pendingGame=g; }, no:()=>hideModal(H.root) });   // settles in the game it was played in; the switch happens on PLAY AGAIN
+    return;
+  }
+  clearTimeout(H.aiTimer); H.thinking=false;
+  applyGame(g); newGame(true);
+}
+function ckViewInfo(){
+  const all=ckMoves(H.st), k=H.ckPath.length;
+  const humanTurn=!H.over && !H.thinking && !H.baking && !(isBot() && H.st.stm!==W);
+  const mustNow=humanTurn && all.length>0 && all[0].jump;
+  const must=new Set(); if(mustNow && H.sel<0) for(const m of all) must.add(m.from);
+  const next=new Map(), victims=new Set();
+  let who=H.who, cur=H.sel;
+  if(humanTurn && H.sel>=0){
+    const cands=all.filter(m=>m.from===H.sel && H.ckPath.every((q,i)=>m.path[i]===q));
+    for(const m of cands) if(m.path.length>k){ next.set(m.path[k], { cap:m.jump, flags:0 }); if(m.jump) victims.add(m.caps[k]); }
+    if(k && cands.length){   // show the half-finished jump: the friend stands on its last landing, jumped friends are gone
+      who=H.who.slice(); const mover=who[H.sel]; who[H.sel]=null;
+      for(let i=0;i<k;i++) who[cands[0].caps[i]]=null;
+      cur=H.ckPath[k-1]; who[cur]=mover;
+    }
+  }
+  return { who, next, victims, must, cur, mustNow };
+}
+function ckTap(sq){
+  const all=ckMoves(H.st), must=all.length>0 && all[0].jump;
+  if(H.sel>=0){
+    const k=H.ckPath.length;
+    const cands=all.filter(m=>m.from===H.sel && H.ckPath.every((q,i)=>m.path[i]===q));
+    const next=cands.filter(m=>m.path[k]===sq);
+    if(next.length){
+      H.ckPath.push(sq);
+      const full=next.find(m=>m.path.length===H.ckPath.length);
+      if(full){ playMove(full); return; }
+      H.sfx.pop(); render(); return;
+    }
+    if(k>0){ H.ckPath=[]; H.sel=-1; render(); return; }   // tapped away mid-chain: put the friend back
+    if(sq===H.sel){ H.sel=-1; render(); return; }
+  }
+  const p=H.st.b[sq];
+  if(p && (p>0?W:B)===H.st.stm){
+    if(!all.some(m=>m.from===sq)){
+      toast(H.root, must?'You must jump! Tap a glowing friend.':'That friend has no move.', 1600);
+      H.sel=-1; render(); return;
+    }
+    H.sel=sq; H.ckPath=[]; H.hint=null; H.sfx.click(); render(); return;
+  }
+  H.sel=-1; H.ckPath=[]; render();
+}
+function ckPlay(m){
+  const whoBefore=snapshotWho();
+  const mover=H.who[m.from];
+  const capList=m.caps.map(q=>H.who[q]).filter(Boolean).map(w=>({ ...w }));
+  const u=ckMake(H.st, m);
+  for(const q of m.caps) H.who[q]=null;
+  H.who[m.from]=null;
+  H.who[m.to]={ ...mover, king:!!(mover.king||m.crown) };
+  H.hist.push({ m, u, whoBefore, capList, side:-H.st.stm });
+  if(-H.st.stm===W) actHumanMove();   // only the human's (Team Coral) moves refresh the active-play clock
+  H.sel=-1; H.legal=[]; H.ckPath=[]; H.last={ from:m.from, to:m.to }; H.hint=null;
+  if(m.caps.length) H.sfx.pop(); else H.sfx.ding(H.hist.length);
+  if(m.crown) H.sfx.star(2);
+  render();
+  const res=gOutcome();
+  if(res){ endGame(res); return; }
+  if(isBot() && H.st.stm===B){
+    H.thinking=true; setStatus(statusText());
+    H.aiTimer=setTimeout(runAi, AI_PAUSE);
+  } else if(H.level==='2p'){
+    toast(H.root, H.st.stm===W?"Team Coral Reef's turn — pass the device!":"Team Deep Sea's turn — pass the device!", 1600);
+  }
+}
+function ckStatus(){
+  const res=ckOutcome(H.st);
+  if(res==='win') return ckWinner(H.st,res)===W ? 'Team Coral Reef wins!' : 'Team Deep Sea wins!';
+  if(res==='draw') return `Draw — ${CK_DRAW_PLIES/2} moves each with no jump!`;
+  const turn=H.st.stm===W?'Team Coral Reef':'Team Deep Sea';
+  const all=ckMoves(H.st), must=all.length>0 && all[0].jump;
+  const mine=!(isBot() && H.st.stm!==W);
+  if(H.sel>=0 && H.ckPath.length) return 'Keep jumping!';
+  if(must) return mine?(isBot()?'You must jump! Tap a glowing friend.':`${turn} must jump!`):`${turn} must jump`;
+  return `${turn} to move`;
+}
+function ckBenches(){
+  const coral=[], deep=[];
+  for(const rec of H.hist) for(const w of (rec.capList||[])){
+    const url=H.board==='2d'?FIG2D[w.side===W?'white':'black'].pawn:pieceUrl(w.id, w.side);
+    (w.side===W?coral:deep).push(`<img alt="" src="${url}">`);
+  }
+  H.root.querySelector('#rcCapDeep').innerHTML=`<b>⚓ Deep taken</b>${deep.join('')}`;
+  H.root.querySelector('#rcCapCoral').innerHTML=`<b>🪸 Coral taken</b>${coral.join('')}`;
+}
+function ckGuide(){
+  const img=side=>{ const id=ckIds()[side][0], u=H.board==='2d'?FIG2D[side===W?'white':'black'].pawn:pieceUrl(id, side); return u?`<img alt="" src="${u}">`:''; };
+  const pics=[img(W), img(W)+img(B), img(W), '<b style="font-size:26px">👑</b>', '<b style="font-size:26px">🏆</b>'];
+  let rows=CK_GUIDE.map(([h,t],i)=>`<div class="rc-g-row"><div class="rc-g-pics">${pics[i]}</div><div><h3>${esc(h)}</h3><p>${esc(t)}</p></div></div>`).join('');
+  rows+=`<div class="rc-g-row"><div class="rc-g-pics"><b style="font-size:26px">★</b></div><div><h3>Starfish</h3><p>Bot games only: +${CK_CAP_PIECE} per friend you jump, +${CK_KING_BONUS} per king (up to ${CK_KING_CAP}), +${CK_TIME_PER_MIN} per minute of play (up to ${CK_TIME_CAP}), and a win bonus: Easy ${CK_WIN_EASY}, Medium ${CK_WIN_MEDIUM}, Pro ${CK_WIN_PRO}.</p></div></div>`;
+  showModal(H.root, `<div class="zm-card rc-guide"><h2>CHECKERS GUIDE</h2>
     <p style="text-align:center;margin:0 0 6px">Team Coral Reef vs Team Deep Sea</p>
     <div class="rc-g-list">${rows}</div>
     <div class="zm-btns"><button class="zm-btn yellow big" data-act="ok">GOT IT</button></div></div>`,

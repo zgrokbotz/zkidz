@@ -1,0 +1,136 @@
+/* BUBBLE BUS — additions on top of mini/mini.css; everything scoped under #bubbleBus */
+#bubbleBus .bb-vehicle{--cw:min(64px, calc((min(100vw,460px) - 92px) / var(--cols,4)))}
+#bubbleBus{background:linear-gradient(#1469b8 0%,#0a4e94 42%,#08366c 100%);display:flex;flex-direction:column;color:#fff;touch-action:manipulation}
+#bubbleBus::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 10% 82%,rgba(255,255,255,.10) 0 20px,transparent 21px),radial-gradient(circle at 90% 60%,rgba(255,255,255,.08) 0 32px,transparent 33px),radial-gradient(circle at 70% 90%,rgba(255,255,255,.07) 0 14px,transparent 15px)}
+body[data-screen=bubblebus] #rotate{display:none!important}
+#bubbleBus .zm-top{position:relative;z-index:6;flex:0 0 auto}
+#bubbleBus .bb-title-bar{pointer-events:none;flex:1;min-width:0;text-align:center;line-height:1.05}
+#bubbleBus .bb-title{font-size:clamp(20px,5.6vw,28px);color:#ffe25a;margin:0;transform:none;letter-spacing:.02em}
+#bubbleBus .bb-sub{font-size:11px;color:#bfe6ff;opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- layout: portrait = head, vehicle, friends, clues, buttons ---- */
+#bubbleBus .bb-main{position:relative;z-index:2;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 6px 0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y}
+#bubbleBus .bb-left,#bubbleBus .bb-right{width:min(100%,460px);display:flex;flex-direction:column;align-items:center;gap:6px;flex:0 0 auto}
+#bubbleBus .bb-left>*,#bubbleBus .bb-right>*{flex:0 0 auto}
+#bubbleBus .bb-head{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+#bubbleBus .bb-lvl,#bubbleBus .bb-ride{background:rgba(15,25,60,.85);color:#fff;border:3px solid var(--ink);border-radius:999px;padding:2px 12px;font-size:15px;line-height:1.25;white-space:nowrap;text-shadow:0 2px 0 var(--ink)}
+#bubbleBus .bb-lvl{background:#ff4f6d}
+
+/* ---- the vehicle ---- */
+#bubbleBus .bb-vehicle{--hull:#35c9b0;--floor:#e3f8f2;--seat:#ff8aa8;--seat2:#ff5f8a;--trim:#fff;position:relative;width:100%;background:var(--hull);border:4px solid var(--ink);border-radius:26px 26px 14px 14px;box-shadow:0 5px 0 #05254a,0 9px 14px rgba(0,20,60,.35);padding:6px 10px 10px}
+#bubbleBus .sk-boat{--hull:#fbfbfb;--floor:#e6bd78;--seat:#4aa8ff;--seat2:#1f7ee0;border-radius:40px 40px 14px 14px}
+#bubbleBus .sk-sub{--hull:#ffd23a;--floor:#fff2b4;--seat:#ff8a3d;--seat2:#ee5f12;border-radius:46px 46px 24px 24px}
+#bubbleBus .sk-theater{--hull:#8b4df2;--floor:#c42d52;--seat:#ffd24a;--seat2:#e9a60f;border-radius:30px 30px 10px 10px}
+#bubbleBus .bb-front{display:flex;justify-content:center;margin-bottom:5px}
+#bubbleBus .bb-front span{background:rgba(22,22,58,.85);color:#fff;font-size:11px;letter-spacing:.14em;padding:1px 14px;border-radius:999px;line-height:1.5}
+#bubbleBus .bb-rows{display:flex;flex-direction:column;gap:7px;background:var(--floor);border:3px solid var(--ink);border-radius:12px;padding:7px 8px;position:relative}
+#bubbleBus .sk-bus .bb-rows{background:repeating-linear-gradient(90deg,var(--floor) 0 10px,#d3f1ea 10px 20px)}
+#bubbleBus .sk-theater .bb-rows{background:repeating-linear-gradient(180deg,var(--floor) 0 14px,#a8213f 14px 16px)}
+#bubbleBus .bb-row{position:relative;display:flex;justify-content:center;align-items:center;gap:calc(var(--cw) * .32)}
+#bubbleBus .bb-row::before,#bubbleBus .bb-row::after{content:"";position:absolute;top:50%;width:13px;height:13px;margin-top:-6.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 18%,#9fe4ff 20% 60%,#4fb6e8 62%);border:2.5px solid var(--ink)}
+#bubbleBus .bb-row::before{left:-14px}#bubbleBus .bb-row::after{right:-14px}
+#bubbleBus .bb-rn{position:absolute;left:2px;top:50%;transform:translateY(-50%);font-style:normal;font-size:12px;line-height:1;color:var(--ink);opacity:.6;z-index:0}
+#bubbleBus .bb-bench{display:flex;gap:4px}
+#bubbleBus .bb-seat{position:relative;width:var(--cw);height:var(--cw);flex:0 0 auto;border-radius:14px 14px 10px 10px;background:linear-gradient(var(--seat),var(--seat2));border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink),inset 0 5px 0 rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;opacity:.92;transition:transform .12s}
+#bubbleBus .bb-seat.full{opacity:1}
+#bubbleBus .bb-seat.over{transform:scale(1.1);outline:4px solid #fff;outline-offset:1px;z-index:3}
+#bubbleBus .bb-seat::before{content:"";position:absolute;left:14%;right:14%;top:-9px;height:10px;border-radius:8px 8px 0 0;background:var(--seat2);border:3px solid var(--ink);border-bottom:0}
+
+/* ---- friends (tokens) ---- */
+#bubbleBus .bb-tok{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;background:none;border:0;padding:0;margin:0;color:#fff;font-family:inherit;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;width:var(--tw,56px)}
+#bubbleBus .bb-tok img{width:var(--tp,44px);height:var(--tp,44px);border-radius:50%;object-fit:cover;border:3px solid var(--ink);background:#fff;box-shadow:0 3px 0 var(--ink);pointer-events:none}
+#bubbleBus .bb-tok span{font-size:11px;line-height:1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 0 var(--ink),1px 1px 0 var(--ink),-1px 1px 0 var(--ink);pointer-events:none}
+#bubbleBus .bb-seat .bb-tok{--tp:calc(var(--cw) * .62);--tw:100%;height:100%;justify-content:center}
+#bubbleBus .bb-tok.sel img{outline:4px solid #ffe25a;outline-offset:1px;transform:scale(1.08)}
+#bubbleBus .bb-tok.hl img{outline:4px solid #fff;outline-offset:1px;animation:bbPulse .8s ease-in-out infinite alternate}
+#bubbleBus .bb-tok.lift{opacity:.35}
+#bubbleBus .bb-tok.lock img{border-color:#2fb33a}
+#bubbleBus .bb-tok em{position:absolute;right:2px;top:-4px;font-size:13px;font-style:normal}
+#bubbleBus .bb-tok.cheer img{animation:bbHop .5s ease-in-out 3}
+@keyframes bbPulse{to{transform:scale(1.1)}}
+@keyframes bbHop{50%{transform:translateY(-8px)}}
+#bubbleBus .bb-tray{display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:center;align-content:flex-start;width:100%;min-height:64px;padding:8px 6px 6px;background:rgba(10,30,70,.55);border:3px dashed rgba(255,255,255,.55);border-radius:16px;touch-action:none}
+#bubbleBus .bb-tray.done{min-height:0;padding:10px}
+#bubbleBus .bb-empty{font-size:15px;color:#bfe6ff;text-shadow:0 2px 0 var(--ink)}
+#bubbleBus .bb-tip{background:#fff1cf;color:var(--ink);border:3px solid var(--ink);border-radius:12px;padding:4px 10px;font-size:13px;text-align:center;line-height:1.2}
+#bubbleBus .bb-ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 6px 4px rgba(0,0,0,.3))}
+#bubbleBus .bb-ghost img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid var(--ink);background:#fff}
+#bubbleBus .bb-ghost span{font-size:12px;text-shadow:0 2px 0 var(--ink)}
+
+/* ---- clues ---- */
+#bubbleBus .bb-clues{display:grid;grid-template-columns:repeat(auto-fit,minmax(172px,1fr));gap:6px;width:100%}
+#bubbleBus .bb-clue{position:relative;display:flex;align-items:center;gap:5px;min-height:40px;padding:4px 6px 4px 6px;background:linear-gradient(#fff1cf,#ecd29a);color:var(--ink);border:3px solid var(--ink);border-radius:10px;box-shadow:0 3px 0 var(--ink);font-size:13px;line-height:1.2;cursor:pointer}
+#bubbleBus .bb-clue>span{flex:1;min-width:0}
+#bubbleBus .bb-mark{flex:0 0 18px;font-style:normal;font-size:17px;line-height:1;width:18px;text-align:center}
+#bubbleBus .bb-mark:empty{display:none}
+#bubbleBus .bb-clue.focus{outline:3px solid #fff;outline-offset:1px;background:linear-gradient(#fffbe0,#ffe58a)}
+#bubbleBus .bb-clue.ok{background:linear-gradient(#d4ffc8,#9be88a)}
+#bubbleBus .bb-clue.bad{background:linear-gradient(#ffd4d4,#ff9a9a)}
+#bubbleBus .bb-clue.bad .bb-mark{color:#c01030}#bubbleBus .bb-clue.ok .bb-mark{color:#1a8a22}
+#bubbleBus .bb-clue.shake{animation:bbShake .45s}
+@keyframes bbShake{20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+#bubbleBus .bb-who{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;background:rgba(255,255,255,.7);border:2px solid var(--ink);border-radius:999px;padding:0 6px 0 1px;margin:1px 0}
+#bubbleBus .bb-who img{width:20px;height:20px;border-radius:50%;object-fit:cover;border:1.5px solid var(--ink)}
+#bubbleBus .bb-who b{font-weight:400;font-size:13px}
+
+/* ---- buttons ---- */
+#bubbleBus .bb-tools{position:sticky;bottom:0;z-index:4;display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;width:100%;padding:6px 0 max(10px,env(safe-area-inset-bottom));margin-top:auto;background:linear-gradient(rgba(8,54,108,0),rgba(8,54,108,.92) 40%)}
+#bubbleBus .bb-tools .zm-btn{font-size:17px;padding:7px 12px}
+#bubbleBus .bb-tools .zm-btn.big{font-size:20px;padding:8px 16px}
+#bubbleBus .bb-tools .zm-btn.green:not(.ready){background:linear-gradient(#9bb3c9,#6f88a0)}
+#bubbleBus .bb-tools .zm-btn.ready{animation:bbReady 1s ease-in-out infinite alternate}
+@keyframes bbReady{to{transform:scale(1.06)}}
+
+/* ---- level select ---- */
+#bubbleBus .bb-select{width:min(100%,440px);display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 0 16px;margin:auto 0}
+#bubbleBus .bb-selhead{font-size:28px;color:#ffe25a;text-shadow:0 3px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink)}
+#bubbleBus .bb-selsub{font-size:15px;color:#bfe6ff}
+#bubbleBus .bb-lvgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;width:100%}
+#bubbleBus .bb-lv{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;aspect-ratio:.82;padding:2px 0;background:linear-gradient(#8fe0ff,#2aa4e8);color:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);font-family:inherit}
+#bubbleBus .bb-lv.done{background:linear-gradient(#8cf26a,#2fb33a)}
+#bubbleBus .bb-lv.now{background:linear-gradient(#ffe766,#ffb000);animation:bbReady .8s ease-in-out infinite alternate}
+#bubbleBus .bb-lv.locked{background:linear-gradient(#8a9bb2,#5a6b84);opacity:.8}
+#bubbleBus .bb-lvn{font-style:normal;font-size:22px;line-height:1.1;text-shadow:0 2px 0 var(--ink),1px 1px 0 var(--ink),-1px 1px 0 var(--ink)}
+#bubbleBus .bb-lvs{display:flex;line-height:1}#bubbleBus .bb-lvs s{text-decoration:none;font-size:11px;color:rgba(22,22,58,.35)}#bubbleBus .bb-lvs s.on{color:#ffe25a;text-shadow:0 1px 0 var(--ink)}
+#bubbleBus .bb-lv em{font-style:normal;font-size:13px;line-height:1}
+
+/* ---- pay card ---- */
+#bubbleBus .bb-pay .zm-bigstars{margin:2px 0}
+#bubbleBus .bb-friends{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin:4px 0 6px}
+#bubbleBus .bb-friends img{width:34px;height:34px;border-radius:50%;border:3px solid var(--ink);object-fit:cover}
+#bubbleBus .bb-pay p{margin:4px 0;font-size:15px}
+#bubbleBus .bb-new{color:#d8143a;font-size:17px}
+#bubbleBus .bb-hintline{font-size:13px;opacity:.8}
+
+/* ---- wide screens: vehicle left, friends + clues right ---- */
+@media (orientation:landscape) and (min-width:700px){
+  #bubbleBus .bb-vehicle{--cw:min(70px, calc((100vh - 168px) / var(--rows,2)), calc((50vw - 100px) / var(--cols,4)))}
+  #bubbleBus .bb-main{flex-direction:row;align-items:flex-start;justify-content:center;gap:16px;padding:6px 12px 0;overflow:hidden}
+  #bubbleBus .bb-left{width:auto;flex:0 0 auto;max-width:48vw;align-items:stretch}
+  #bubbleBus .bb-right{width:min(480px,46vw);max-height:100%;overflow-y:auto;overflow-x:hidden;min-height:0;align-self:flex-start;padding-bottom:0}
+  #bubbleBus .bb-vehicle{width:auto}
+  #bubbleBus .bb-select{margin:auto}
+}
+@media (orientation:landscape) and (min-width:700px) and (max-height:520px){
+  #bubbleBus .bb-tok span{font-size:10px}
+  #bubbleBus .bb-tray .bb-tok{--tw:46px;--tp:34px}
+  #bubbleBus .bb-clue{min-height:34px;font-size:12px;padding:2px 5px}
+  #bubbleBus .bb-who b{font-size:12px}
+  #bubbleBus .bb-tools .zm-btn{font-size:15px;padding:5px 10px}
+  #bubbleBus .bb-tools .zm-btn.big{font-size:17px}
+  #bubbleBus .bb-tray{min-height:50px;padding:5px}
+  #bubbleBus .bb-head{display:none}
+  #bubbleBus .bb-select{gap:4px}#bubbleBus .bb-lvgrid{grid-template-columns:repeat(9,1fr)}#bubbleBus .bb-lv{aspect-ratio:1}#bubbleBus .bb-lvn{font-size:18px}
+  #bubbleBus .bb-selhead{font-size:22px}
+}
+@media (min-width:1200px) and (min-height:760px){
+  #bubbleBus .bb-vehicle{--cw:min(92px, calc((100vh - 220px) / var(--rows,2)), calc((50vw - 120px) / var(--cols,4)))}
+  #bubbleBus .bb-right{width:min(620px,44vw)}
+  #bubbleBus .bb-tools{background:none}
+  #bubbleBus .bb-tok{--tw:74px;--tp:58px}#bubbleBus .bb-tok span{font-size:13px}
+  #bubbleBus .bb-clue{font-size:16px;min-height:48px}#bubbleBus .bb-who b{font-size:16px}#bubbleBus .bb-who img{width:26px;height:26px}
+  #bubbleBus .bb-lvl,#bubbleBus .bb-ride{font-size:19px}
+  #bubbleBus .bb-tools .zm-btn{font-size:21px}#bubbleBus .bb-tools .zm-btn.big{font-size:25px}
+  #bubbleBus .bb-select{width:min(100%,640px)}#bubbleBus .bb-lvn{font-size:30px}
+}
+@media (prefers-reduced-motion:reduce){#bubbleBus *{animation:none!important}}
