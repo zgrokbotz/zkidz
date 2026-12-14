@@ -838,9 +838,9 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
 }
 /* phone portrait header: keep long player names out from under the big ZKIDZ logo */
 @media (orientation:portrait) and (max-width:600px){
-  #lobby .top-left.profile{max-width:calc(50vw - 74px)}
-  #lobby .top-left.profile > div{min-width:0;max-width:100%}
-  #lobby .pname{font-size:calc(var(--u)*2.35);white-space:nowrap}
+  #lobby .top-left.profile > div{min-width:0}
+  #lobby .pname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  #lobby .top-left.profile .trophy{white-space:nowrap}
 }
 .modes-head{white-space:nowrap}
 /* landscape phones: CHESTS sits right above the game grid, so float the GAME MODE header as a small tab
@@ -855,4 +855,11 @@ body[data-screen=hud] #rotate{animation:rotfade 5s forwards}
 @media (orientation:landscape) and (max-height:500px) and (max-width:800px){
   #lobby .modes.collapsed{width:auto;min-width:0}
   #lobby .modes.collapsed > .modes-head{width:auto;padding:3px 16px}
+}
+
+/* ===== overlap fixes (batch 20261215) =====
+   Sideways phones: keep the game grid clear of the centered PLAY row + level arrows.
+   Grid right edge sits ~max(18px,2.5vw) in; PLAY row right edge = 50vw + half its width (<= ~100px). */
+@media (orientation:landscape) and (max-height:500px){
+  #lobby .modes{width:min(310px,46vw,calc(50vw - 132px))}
 }

@@ -289,7 +289,7 @@ const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in wind
 if(isTouch) document.body.classList.add('touch');
 const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent||'') || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
 function maxPixelRatio(){ try{ if(typeof isLow==='function' && isLow()) return 1; }catch(e){} if(isAppleTouch) return 1.5; if(isTouch) return 1.6; return 2; }
-function refreshCoins(){ $$('.coinCount').forEach(e=>e.textContent=S.coins.toLocaleString()); $('#trophies').textContent = S.bestLevel*100 + S.chestsOpened*25; $('#pname').textContent=S.name; }
+function refreshCoins(){ $$('.coinCount').forEach(e=>e.textContent=S.coins.toLocaleString()); $('#trophies').textContent = S.bestLevel*100 + S.chestsOpened*25; $('#pname').textContent=S.name; fitLobbyName(); }
 let toastT; function toast(msg){ const t=$('#toast'); t.innerHTML=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),1800); }
 function rarityBadge(r){ const R=RMAP[r]; const bg = r==='cosmic'?'linear-gradient(90deg,#7b5cff,#00e5ff,#ff5fd2)':R.color; return `<span class="rar" style="background:${bg}">${R.name}</span>`; }
 function confetti(color){ for(let i=0;i<40;i++){ const d=document.createElement('div'); d.className='conf'; d.style.left=rand(0,100)+'vw'; d.style.background = Math.random()<.5?color:pick(['#ffd52e','#ff4f6d','#2bc0ff','#5be04a','#fff']); d.style.animationDuration=rand(1.6,3)+'s'; d.style.animationDelay=rand(0,.4)+'s'; document.body.appendChild(d); setTimeout(()=>d.remove(),3600);} }
@@ -1356,6 +1356,19 @@ function refreshProgress(){ const el=$('#lobbyProg'); if(!el) return; const L=EC
   $('#lpColLbl').innerHTML=`Collection <b>${L.collectionOwned}/${L.collectionTotal}</b>`; $('#lpColFill').style.width=Math.max(3,L.collectionPct)+'%';
   const m=L.nextMilestone; $('#lpMile').innerHTML = m ? `Next milestone: <b style="color:${RMAP[m.rarity].color}">${RMAP[m.rarity].name}</b> chest at Maze Level ${m.level}` : 'All milestones found!'; }
 $('#lobbyProg').onclick=()=>{ SFX.click(); openPanel('chests'); };
+/* Phone portrait lobby header: keep the player name out from under the ZKIDZ logo.
+   Short names keep their normal size; longer names shrink (down to 10.5px), then end with an ellipsis. */
+function fitLobbyName(){ const pn=$('#pname'), logo=document.querySelector('#lobby .logo'); if(!pn||!logo) return;
+  pn.style.fontSize=''; pn.style.maxWidth='';
+  if(!matchMedia('(orientation:portrait) and (max-width:600px)').matches) return;
+  const lr=logo.getBoundingClientRect(); if(!lr.width) return;
+  const textLeft=lr.left+(lr.width-lr.width/1.03)/2; // logo box incl. padding; letters start a little inside (rotation ~2deg)
+  const avail=Math.floor(textLeft+1-pn.getBoundingClientRect().left); if(avail<=20) return;
+  pn.style.maxWidth=avail+'px';
+  const base=parseFloat(getComputedStyle(pn).fontSize)||14;
+  if(pn.scrollWidth>pn.clientWidth+0.5){ const fit=Math.max(10.5, Math.floor(base*pn.clientWidth/pn.scrollWidth*10)/10); pn.style.fontSize=fit+'px'; } }
+addEventListener('resize', ()=>setTimeout(fitLobbyName, 60));
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>fitLobbyName());
 /* Game Mode section: tap the header to collapse / expand the game grid (remembered in localStorage) */
 const MODES_COLLAPSE_KEY='zkidz_gamemode_collapsed_v1';
 function applyModesCollapsed(c){ const box=document.querySelector('#lobby .modes'), h=$('#modesHead'); if(!box||!h) return;
